@@ -35,6 +35,13 @@ export const EXCLUDE = [
   'docs/ai/PROGRESS.md',
   'docs/ai/RUN_LOG.md',
   'scripts/release-export.mjs',
+  // Local developer tooling (docs/DEV_TOOLS.md): code graph, its config and refresh script, RTK filters.
+  'graphify-out/',
+  '.graphifyignore',
+  '.graphifyrc',
+  '.rtk/',
+  'scripts/graph-update.mjs',
+  'docs/DEV_TOOLS.md',
   'server/test/release-export.test.js',
 ];
 // Any file with one of these names, at any level.
@@ -47,7 +54,7 @@ export const CONTRACT_DOCS = ['drinkme-ai-service', 'recipe-schema', 'ingredient
 
 // package.json entries that only serve the development tooling.
 export const DROP_DEV_DEPENDENCIES = ['@jackchen_me/open-multi-agent'];
-export const DROP_SCRIPT = (name) => /^agent:/.test(name) || name === 'release:export';
+export const DROP_SCRIPT = (name) => /^agent:/.test(name) || /^graph:/.test(name) || name === 'release:export';
 
 // The zero-hit check, case-insensitive, over every exported file (lock files and requirements included).
 export const FORBIDDEN = /claude|anthropic|co-authored-by|@anthropic-ai|\bagent:[a-z]/i;

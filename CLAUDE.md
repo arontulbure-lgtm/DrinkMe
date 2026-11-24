@@ -43,10 +43,21 @@ Skills for AI work: `drinkme-ai-service` (architecture + contracts), `recipe-sch
 9. End every task with: what was done, files changed, commands run and their result, open risks, recommended next step.
 10. Reply in the user's language. Be concise.
 
+## Code graph (read this before opening big files)
+A local code graph of this repo (code + Markdown headings, built without any LLM) is in `graphify-out/` (git-ignored). Before reading a large file (`server/server.js` is 5,600+ lines; also `src/context/LocalizationContext.tsx`, the big screens, `docs/`), query the graph, then read only the lines it points to (`Read` with offset/limit):
+- `D:/AI/venvs/graphify/Scripts/graphify.exe explain "validateImageBytes"` → definition file:line, callers, callees
+- `D:/AI/venvs/graphify/Scripts/graphify.exe query "where are avatars validated" --budget 1500` → relevant nodes with file:line
+- `D:/AI/venvs/graphify/Scripts/graphify.exe affected "removeImageMetadata"` → what a change impacts; `section "docs/legal/CODE_GAPS_PLAN.md::Decisions for John first"` prints one doc section (path::heading text)
+If the graph is missing or older than your changes, run `npm run graph:update` (about 10 s). The graph can lag behind uncommitted edits: confirm line numbers in the file before editing. Setup and the other dev tools (RTK): `docs/DEV_TOOLS.md`.
+
+## Design skill (UI UX Pro Max plugin)
+Use the `ui-ux-pro-max` skill only for the upcoming website and the store screenshots. Do not restyle the app with it: the app keeps its theme (#000000 / #8B5FBF / #1F2937) until the user decides otherwise. Do not run its logo, icon or background generators (`design`, `design-system` scripts): they call outside image services.
+
 ## Commands
 - Type check: `npm run typecheck` · Lint: `npm run lint` · Both: `npm run check` (client only; server tests stay separate)
 - Device test session: `npm run test:ios` or `npm run test:android` (`npm run emulator` starts the AVD; server + Expo over LAN + live issue watcher; logs in `logs/sessions/`, git-ignored). Then run the log-triage agent. See `docs/DEVICE_TEST_SESSION.md`. `POST /__dev/client-log` exists only with `NODE_ENV=development` and `DEV_SESSION_DIR` set (the session script sets both).
 - Backend: `cd server` then `node server.js` (port 5000). `server/.env` must set `NODE_ENV=development` locally; any other value, or none, applies production rules and the server may refuse to start. See `server/README.md`.
 - App: `npx expo start` (port 8081)
+- Code graph refresh: `npm run graph:update` (local, no LLM; output in `graphify-out/`).
 - Backend tests: `cd server` then `npm test` (node:test, no extra dependency). Over 1165 tests taking about 14 minutes; they use port 5055, so only one run at a time. A new route must also be listed in `server/test/helpers/routes.js` (`ROUTE_MANIFEST`), or `route-coverage.test.js` fails.
 - The client has no test framework yet: the test-engineer proposes one before adding it.

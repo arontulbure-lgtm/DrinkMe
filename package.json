@@ -35,7 +35,8 @@
     "db:export-from-postgres": "node server/scripts/export-from-postgres.mjs",
     "test:postgres": "npm --prefix server run test:postgres",
     "docker:smoke": "node server/scripts/docker-smoke.mjs",
-    "release:export": "node scripts/release-export.mjs"
+    "release:export": "node scripts/release-export.mjs",
+    "graph:update": "node scripts/graph-update.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
