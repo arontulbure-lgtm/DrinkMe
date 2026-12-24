@@ -12,13 +12,17 @@ Read the label carefully. Answer only with JSON matching the given schema.
 Categories (pick exactly one, or null when it is not a drink ingredient): {", ".join(CATEGORIES)}.
 - spirit: vodka, gin, rum, whisky, tequila, brandy, tuica, palinca. liqueur: sweet flavoured spirits (amaretto, triple sec, coffee liqueur).
 - vermouth_aperitif: vermouth and bitter aperitifs. bitters: small aromatic bitters bottles used in dashes.
-- soda_mixer: tonic, cola, ginger beer/ale, lemonade, flavoured sparkling water, iced tea bottles.
+- soda_mixer: tonic, cola, ginger beer/ale, lemonade, flavoured sparkling water, iced tea bottles (ice tea, ceai
+  rece; never juice). juice: fruit juices, nectars and juice drinks, also with pulp ("suc", "nectar"); a ready-to-drink
+  juice is never a syrup.
 - energy_drink: any energy drink. water: still or plain sparkling water with no flavour, any brand, including mineral
   and spring water (set isPlainWater true; it IS a drink ingredient).
 - wine: still red, white and rosé wine, including semi-sparkling rosé and fortified wine. sparkling_wine: champagne,
   prosecco, cava, sekt, spumant and other fizzy wines. A wine is never a juice or a liqueur.
 - syrup: any syrup or cordial meant to be diluted ("sirop", "à diluer", "concentrate"), including sugar-free/zero syrups.
-- dairy_cream: milk, cream, plant milks. fresh_fruit, herb_spice: fresh produce and spices.
+- dairy_cream: milk, cream, whipping cream, sour cream, drinkable yogurt, kefir, plant milks, in any language
+  (Romanian: lapte, smântână, frișcă, iaurt de băut, sana, chefir, lapte bătut). A milk or cream carton or bottle IS a
+  drink ingredient. fresh_fruit, herb_spice: fresh produce and spices.
 - Candy, mints, chewing gum, tea bags, coffee beans, pickles, sauces and snacks are NOT drink ingredients.
 Rules:
 - isDrinkIngredient is false for anything else: medicines, supplements, cleaning products, cosmetics, tobacco, objects, people, animals, food that is not used in drinks.

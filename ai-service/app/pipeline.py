@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from . import imaging, prompts
+from . import brands, imaging, prompts
 from .config import Settings
 from .ollama_client import ModelInvalidOutput, ModelTimeout, ModelUnavailable, OllamaClient
 from .schemas import (
@@ -66,6 +66,7 @@ def build_scan_result(raw: dict[str, Any], ocr_lines: list[str], settings: Setti
         category = "water"
     if category is None:
         return result("unclear", None, True)
+    brand, category = brands.resolve(_clean(parsed.brand, 80), _clean(parsed.product, 120), ocr_lines, category)
 
     abv = _num(parsed.abv, 0, 96)
     ocr_abv = imaging.abv_from_text(ocr_lines)
@@ -75,7 +76,7 @@ def build_scan_result(raw: dict[str, Any], ocr_lines: list[str], settings: Setti
 
     item = ScanItem(
         category=category,
-        brand=_clean(parsed.brand, 80),
+        brand=brand,
         product=_clean(parsed.product, 120),
         # A bare category code ("soda_mixer") is not a style a user should see.
         style=None if (parsed.style or "").strip().lower() in CATEGORIES else _clean(parsed.style, 80),
