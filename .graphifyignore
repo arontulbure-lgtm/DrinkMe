@@ -1,0 +1,46 @@
+# Code graph (npm run graph:update): what Graphify must never index.
+# Graphify also honours .gitignore; these lines repeat the important ones on purpose.
+
+# Dependencies, builds, caches
+node_modules/
+.expo/
+android/
+ios/
+dist/
+build/
+coverage/
+__pycache__/
+
+# Logs, device sessions, test reports
+logs/
+reports/
+*.log
+
+# Runtime data, backups and anything with secrets or personal data
+server/data/
+server/backups/
+.env
+.env.*
+**/serviceAccount*.json
+*firebase-adminsdk*.json
+firebase-web-config*.json
+_old_secrets/
+
+# AI test images (the datasets live in D:\AI, outside the repo)
+ai-service/eval/**/*.jpg
+ai-service/eval/**/*.png
+ai-service/eval/**/*.webp
+
+# Local agent workspaces and private notes
+.claude/worktrees/
+agents/
+codex.memory.md
+memory.md
+
+# Binary assets and lock files: no structure worth indexing
+assets/
+package-lock.json
+**/package-lock.json
+
+# The graph's own output
+graphify-out/

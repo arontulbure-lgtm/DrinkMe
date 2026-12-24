@@ -1,5 +1,9 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(git commit:*)",
+      "Bash(git add:*)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./server/.env)",
@@ -9,13 +13,22 @@
       "Edit(./server/.env)",
       "Edit(./server/serviceAccount.json)"
     ],
-    "allow": [
-      "Bash(git commit:*)",
-      "Bash(git add:*)"
-    ],
     "ask": [
       "Bash(npm install:*)",
       "Bash(git push:*)"
     ]
+  },
+  "enabledPlugins": {
+    "ui-ux-pro-max@ui-ux-pro-max-skill": true,
+    "agent-skills@addy-agent-skills": false,
+    "mattpocock-skills@claude-plugins-official": false
+  },
+  "extraKnownMarketplaces": {
+    "ui-ux-pro-max-skill": {
+      "source": {
+        "source": "github",
+        "repo": "nextlevelbuilder/ui-ux-pro-max-skill"
+      }
+    }
   }
 }

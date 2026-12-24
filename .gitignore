@@ -48,3 +48,7 @@ __pycache__/
 ai-service/eval/**/*.jpg
 ai-service/eval/**/*.png
 ai-service/eval/**/*.webp
+
+# Local developer tools: code graph output, RTK project filters
+graphify-out/
+.rtk/
