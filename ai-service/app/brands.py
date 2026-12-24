@@ -103,8 +103,8 @@ def match_brand(text: str | None, *, ocr: bool = False) -> BrandMatch | None:
 def _may_change_category(old: str, new: str, abv: float | None, model_brand: bool) -> bool:
     if old == "water":  # water first: only a tonic/soda the model read as water (exact brand) may leave it
         return model_brand and new == "soda_mixer"
-    if new in ALCOHOLIC_CATEGORIES:
-        return True
+    if new in ALCOHOLIC_CATEGORIES:  # into alcohol only on the model's own whole brand, never from OCR text
+        return model_brand
     # Alcohol policy: never relabel an alcoholic item (by category or printed ABV) as non-alcoholic.
     return old not in ALCOHOLIC_CATEGORIES and (abv is None or abv <= NON_ALCOHOLIC_MAX_ABV)
 
@@ -116,7 +116,9 @@ def resolve(brand: str | None, product: str | None, ocr_lines: list[str],
     The model's brand is matched first; only when it is missing or generic are the product and OCR text searched
     (strictly). A category outside the brand's known categories is replaced only on a strong match: the model's
     whole brand equal to a list name, or an exact name in the OCR text; a fuzzy or partial match only fixes the
-    name. A water result, an alcoholic category and an ABV above 0.5 are never moved to a non-alcoholic category.
+    name. A water result, an alcoholic category and an ABV above 0.5 are never moved to a non-alcoholic category,
+    and OCR text never moves a scan into an alcoholic one. A match whose categories do not include the final
+    category is ignored (brand and category stay as the model read them).
     """
     from_model = bool(brand) and not is_generic(brand)
     if from_model:
@@ -132,4 +134,6 @@ def resolve(brand: str | None, product: str | None, ocr_lines: list[str],
     new = match.categories[0]
     if strong and category not in match.categories and _may_change_category(category, new, abv, from_model):
         category = new
+    if category not in match.categories:  # the match does not fit the scan (another product): ignore it
+        return brand, category
     return match.name, category

@@ -56,8 +56,10 @@ def test_resolve_exact_brand_fixes_category():
 
 
 def test_resolve_fuzzy_brand_fixes_name_but_not_category():
-    # A misread brand gets its canonical name; only an exact whole-brand match may change the category.
-    assert brands.resolve("Timisoreono", "Timisoreono", [], "energy_drink") == ("Timișoreana", "energy_drink")
+    # A misread brand gets its canonical name when the category fits; only an exact whole-brand match may
+    # change the category, and a match whose categories do not fit the final category is ignored.
+    assert brands.resolve("Timisoreono", "Timisoreono", [], "beer") == ("Timișoreana", "beer")
+    assert brands.resolve("Timisoreono", "Timisoreono", [], "energy_drink") == ("Timisoreono", "energy_drink")
 
 
 def test_resolve_keeps_unknown_confident_brand_and_category():
@@ -100,8 +102,8 @@ def test_generic_brand_is_looked_up_in_product_and_ocr():
 def test_ocr_lookup_is_strict_and_skips_common_words():
     # "stejar" (oak) and "noroc" (cheers) are brands but also everyday words printed on labels.
     assert brands.resolve(None, None, ["maturat in baric de stejar", "Noroc!"], "wine") == (None, "wine")
-    # A fuzzy OCR hit sets the brand but is not strong enough to change the model's category.
-    assert brands.resolve(None, "Uzetea", [], "juice") == ("Fuzetea", "juice")
+    # A fuzzy OCR hit is not strong enough to change the model's category, and then it is ignored.
+    assert brands.resolve(None, "Uzetea", [], "juice") == (None, "juice")
 
 
 def test_ocr_lookup_never_overrides_a_real_model_brand():
@@ -148,7 +150,7 @@ def test_pipeline_co_branded_rtd_stays_alcoholic(brand):
 
 
 def test_brand_inside_longer_string_never_changes_category():
-    assert brands.resolve("Coca-Cola Zero Rum Edition", None, [], "spirit") == ("Coca-Cola", "spirit")
+    assert brands.resolve("Coca-Cola Zero Rum Edition", None, [], "spirit") == ("Coca-Cola Zero Rum Edition", "spirit")
 
 
 def test_exact_soda_brand_never_moves_alcoholic_category():
@@ -171,7 +173,7 @@ def test_non_alcoholic_beer_stays_beer_and_non_alcoholic():
     res = build({**RAW, "category": "beer", "brand": "Ursus Cooler 0%", "product": "Cooler 0%", "abv": 0})
     assert res.item.brand == "Ursus" and res.item.category == "beer" and res.item.isAlcoholic is False
     # Read as a soda by the model: a brand inside a longer string does not change the category.
-    assert brands.resolve("Ursus Cooler 0%", None, [], "soda_mixer", abv=0) == ("Ursus", "soda_mixer")
+    assert brands.resolve("Ursus Cooler 0%", None, [], "soda_mixer", abv=0) == ("Ursus Cooler 0%", "soda_mixer")
 
 
 # ── place names in OCR / fuzzy matches never override the scan ───────────────
@@ -199,10 +201,24 @@ def test_water_result_category_is_never_overridden():
 
 
 def test_fuzzy_model_brand_never_changes_category():
-    brand, category = brands.resolve("Cascada", None, [], "juice")
-    assert category == "juice"
+    assert brands.resolve("Cascada", None, [], "juice") == ("Cascada", "juice")  # not renamed to a spirit brand
     res = build({**RAW, "category": "juice", "brand": "Cascada", "product": "Suc de mere", "abv": None})
     assert res.item.category == "juice" and res.item.isAlcoholic is False
+
+
+def test_partial_match_with_unfitting_category_keeps_model_brand():
+    assert brands.resolve("Jack Daniel's Coca-Cola", None, [], "spirit") == ("Jack Daniel's Coca-Cola", "spirit")
+
+
+@pytest.mark.parametrize("line", ["FABRICAT IN NEUMARKT", "Imbuteliat la Jidvei", "Purcari", "Cricova",
+                                  "Tohani", "Budureasca"])
+def test_ocr_match_never_moves_non_alcoholic_scan_into_alcohol(line):
+    assert brands.resolve(None, None, [line], "juice") == (None, "juice")
+
+
+def test_ocr_exact_match_keeps_fitting_category():
+    assert brands.resolve(None, None, ["NEUMARKT"], "beer") == ("Neumarkt", "beer")
+    assert brands.resolve(None, None, ["SCHWEPPES tonic"], "juice") == ("Schweppes", "soda_mixer")
 
 
 def test_scan_prompt_dairy_cream_matches_taxonomy():
