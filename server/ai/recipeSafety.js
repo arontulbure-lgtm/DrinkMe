@@ -153,7 +153,12 @@ export const knownItemFor = ({ names, category, abv }) => {
   };
 };
 
-const ALCOHOL_FREE_NAME = /(?:\b0[.,]0\b|\b0\s?%|alcohol[\s-]*free|non[\s-]*alcoholic|fara alcool|zero alcohol|alkoholfrei|sin alcohol|sans alcool)/;
+// A real alcohol-free declaration on a (folded) name: "0.0", "0,0", "0 % alc/vol/alcool", "fara alcool", ... A bare
+// "0%" is not one, and "0.0% sugar" / "0% fat" never is ("Smirnoff 0% sugar" is still vodka).
+// Below this, an ABV the model gave a known alcohol-free item (a juice, a soda) is an invention and counts as 0.
+const TRACE_ABV_MAX = 3;
+
+const ALCOHOL_FREE_NAME = /(?:\b0[., ]0\b(?!\s?%?\s?(?:sugar|zahar|fat|grasime))|\b0\s?%\s?(?:alc|vol|alcool|alcohol)\b|alcohol[\s-]*free|non[\s-]*alcoholic|fara alcool|zero alcohol|alkoholfrei|sin alcohol|sans alcool)/;
 
 /**
  * The known item for a Smart Bar entry. An entry added from a scan carries the confirmed category (and ABV when the
@@ -212,11 +217,22 @@ const applyKnownItems = (recipe, knownItems) => {
     if (!known) return ingredient;
     let abv = ingredient.abv;
     if (known.abv > 0 && !ALCOHOL_FREE_NAME.test(foldText(ingredient.name))) abv = Math.max(known.abv, abvFloor(ingredient.name));
-    // Zero only an ingredient with no alcohol word, or one standing for an item whose own name says alcohol-free.
-    else if (known.zeroIsCertain && (abvFloor(ingredient.name) === 0 || ALCOHOL_FREE_NAME.test(foldText(known.names.join(' '))))) abv = 0;
-    if (abv === ingredient.abv) return ingredient;
+    let name = ingredient.name;
+    if (known.abv <= 0 && known.zeroIsCertain) {
+      // Fail closed: an item whose own name declares it alcohol-free zeroes its ingredient, renamed after the item
+      // so a minor sees "Smirnoff 0.0", never bare "Smirnoff". Otherwise only an invented trace ABV (< 3 %) on an
+      // ingredient with no alcohol word is lowered; a model's 40 % for an unlisted brand on a juice chip stays.
+      const declared = ALCOHOL_FREE_NAME.test(foldText(known.names.join(' ')));
+      if (declared) {
+        abv = 0;
+        if (abvFloor(ingredient.name) > 0 && !ALCOHOL_FREE_NAME.test(foldText(ingredient.name))) name = known.names[0];
+      } else if (abvFloor(ingredient.name) === 0 && ingredient.abv < TRACE_ABV_MAX) {
+        abv = 0;
+      }
+    }
+    if (abv === ingredient.abv && name === ingredient.name) return ingredient;
     changed = true;
-    return { ...ingredient, abv };
+    return { ...ingredient, name, abv };
   });
   if (!changed) return recipe;
   const { estimatedAbv, standardDrinks } = computeStrength(ingredients);

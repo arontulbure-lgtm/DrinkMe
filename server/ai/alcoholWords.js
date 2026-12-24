@@ -22,7 +22,7 @@ export const AI_ALCOHOL_PATTERN = new RegExp(
 // Removed before the check, because they name no alcoholic drink. "nonalcoholic" needs no entry: it is one word.
 // An alcohol-free qualifier also covers the drink it qualifies: "non-alcoholic gin", "alcohol-free beer", "0.0 beer",
 // "gin (alcohol-free)", "bere fara alcool" name no alcoholic drink.
-const FREE_QUALIFIER = '(?:(?:non|no|zero|without|fara)[\\s-]*(?:alcoholic|alcohol|alcoolica|alcoolice|alcoolic|alcool)|(?:alcohol|alcool)[\\s-]*free|0[.,]0(?:\\s*%)?)';
+const FREE_QUALIFIER = '(?:(?:non|no|zero|without|fara)[\\s-]*(?:alcoholic|alcohol|alcoolica|alcoolice|alcoolic|alcool)|(?:alcohol|alcool)[\\s-]*free|0[.,]0(?:\\s*%)?|0\\s?%\\s?(?:alcool|alcohol|alc|vol))';
 const QUALIFIED_DRINK = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:${FREE_QUALIFIER}(?:[\\s-]+\\p{L}+)?|\\p{L}+[\\s-]*\\(?\\s*${FREE_QUALIFIER}\\s*\\)?)(?![\\p{L}\\p{N}])`,
   'gu',
