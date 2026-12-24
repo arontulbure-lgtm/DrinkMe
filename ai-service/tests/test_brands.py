@@ -51,9 +51,13 @@ def test_generic_words_are_not_brands():
     assert not brands.is_generic("Prigat")
 
 
-def test_resolve_replaces_misread_brand_and_fixes_category():
-    brand, category = brands.resolve("Timisoreono", "Timisoreono", [], "energy_drink")
-    assert (brand, category) == ("Timișoreana", "beer")
+def test_resolve_exact_brand_fixes_category():
+    assert brands.resolve("TIMISOREANA", "Timisoreana", [], "energy_drink") == ("Timișoreana", "beer")
+
+
+def test_resolve_fuzzy_brand_fixes_name_but_not_category():
+    # A misread brand gets its canonical name; only an exact whole-brand match may change the category.
+    assert brands.resolve("Timisoreono", "Timisoreono", [], "energy_drink") == ("Timișoreana", "energy_drink")
 
 
 def test_resolve_keeps_unknown_confident_brand_and_category():
@@ -115,7 +119,7 @@ def build(raw, ocr=()):
 
 
 def test_pipeline_applies_brand_and_category_fix():
-    res = build(RAW)
+    res = build({**RAW, "brand": "Timisoreana"})
     assert res.status == "recognized"
     assert res.item.brand == "Timișoreana" and res.item.category == "beer"
     assert res.item.isAlcoholic is True and res.item.flags == []
@@ -129,3 +133,83 @@ def test_pipeline_schweppes_read_as_water_becomes_soda():
 def test_pipeline_water_brand_stays_water():
     res = build({**RAW, "category": "water", "isPlainWater": True, "brand": "Borsec", "product": None, "abv": None})
     assert res.status == "water" and res.item.brand == "Borsec"
+
+
+# ── alcohol policy: never relabel an alcoholic item as non-alcoholic ─────────
+@pytest.mark.parametrize("brand", ["Jack Daniel's & Coca-Cola", "Absolut & Sprite", "Captain Morgan & Pepsi"])
+def test_co_branded_rtd_keeps_brand_and_alcoholic_category(brand):
+    assert brands.resolve(brand, None, [], "spirit", abv=7) == (brand, "spirit")
+
+
+@pytest.mark.parametrize("brand", ["Jack Daniel's & Coca-Cola", "Absolut & Sprite", "Captain Morgan & Pepsi"])
+def test_pipeline_co_branded_rtd_stays_alcoholic(brand):
+    res = build({**RAW, "category": "spirit", "brand": brand, "product": None, "abv": 7})
+    assert res.item.category == "spirit" and res.item.brand == brand and res.item.isAlcoholic is True
+
+
+def test_brand_inside_longer_string_never_changes_category():
+    assert brands.resolve("Coca-Cola Zero Rum Edition", None, [], "spirit") == ("Coca-Cola", "spirit")
+
+
+def test_exact_soda_brand_never_moves_alcoholic_category():
+    assert brands.resolve("Coca-Cola", None, [], "spirit") == ("Coca-Cola", "spirit")
+    assert brands.resolve("Sprite", None, [], "beer") == ("Sprite", "beer")
+
+
+def test_exact_soda_brand_never_moves_to_non_alcoholic_when_abv_above_limit():
+    assert brands.resolve("Coca-Cola", None, [], "juice", abv=7)[1] == "juice"
+    assert brands.resolve("Coca-Cola", None, [], "juice", abv=0.5)[1] == "soda_mixer"
+
+
+def test_pipeline_ocr_abv_blocks_move_to_non_alcoholic():
+    res = build({**RAW, "category": "juice", "brand": "Coca-Cola", "product": None, "abv": None}, ocr=["alc. 7% vol"])
+    assert res.item.category == "juice"
+
+
+def test_non_alcoholic_beer_stays_beer_and_non_alcoholic():
+    assert brands.resolve("Ursus Cooler 0%", None, [], "beer", abv=0) == ("Ursus", "beer")
+    res = build({**RAW, "category": "beer", "brand": "Ursus Cooler 0%", "product": "Cooler 0%", "abv": 0})
+    assert res.item.brand == "Ursus" and res.item.category == "beer" and res.item.isAlcoholic is False
+    # Read as a soda by the model: a brand inside a longer string does not change the category.
+    assert brands.resolve("Ursus Cooler 0%", None, [], "soda_mixer", abv=0) == ("Ursus", "soda_mixer")
+
+
+# ── place names in OCR / fuzzy matches never override the scan ───────────────
+def test_place_name_in_ocr_does_not_turn_water_into_beer():
+    assert brands.resolve(None, None, ["Imbuteliat la Miercurea Ciuc"], "water") == (None, "water")
+    assert brands.resolve(None, None, ["Imbuteliat la Miercurea Ciuc"], "juice") == (None, "juice")
+
+
+def test_preposition_window_does_not_build_la_dorna():
+    assert brands.resolve(None, None, ["imbuteliata la Dorna Candrenilor"], "water") == (None, "water")
+    assert brands.resolve(None, None, ["imbuteliata la Dorna Candrenilor"], "juice") == (None, "juice")
+
+
+@pytest.mark.parametrize("line", ["Imbuteliat la Borsec", "Izvor Zizin", "Bilbor, jud. Harghita",
+                                  "Biborteni", "Stanceni", "Produs in Bucovina", "Podgoria Murfatlar",
+                                  "Cotnari, Iasi", "Harghita"])
+def test_ocr_place_names_never_change_category(line):
+    assert brands.resolve(None, None, [line], "juice")[1] == "juice"
+
+
+def test_water_result_category_is_never_overridden():
+    assert brands.resolve("Ursus", None, [], "water")[1] == "water"
+    assert brands.resolve(None, None, ["URSUS"], "water")[1] == "water"
+    assert brands.resolve("Napolact", None, [], "water")[1] == "water"
+
+
+def test_fuzzy_model_brand_never_changes_category():
+    brand, category = brands.resolve("Cascada", None, [], "juice")
+    assert category == "juice"
+    res = build({**RAW, "category": "juice", "brand": "Cascada", "product": "Suc de mere", "abv": None})
+    assert res.item.category == "juice" and res.item.isAlcoholic is False
+
+
+def test_scan_prompt_dairy_cream_matches_taxonomy():
+    # ingredient-taxonomy: dairy_cream = milk, cream (incl. whipping cream) and plant milks only.
+    from app.prompts import SCAN_SYSTEM
+    dairy = SCAN_SYSTEM[SCAN_SYSTEM.index("- dairy_cream:"):SCAN_SYSTEM.index("A milk or cream carton")].lower()
+    for word in ("milk", "whipping cream", "plant milks", "lapte", "frișcă"):
+        assert word in dairy
+    for word in ("sour cream", "yogurt", "iaurt", "kefir", "chefir", "sana", "lapte bătut"):
+        assert word not in dairy

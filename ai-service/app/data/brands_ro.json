@@ -1,9 +1,9 @@
 {
-  "_about": "Romanian/regional drink brands for fuzzy matching after the scan model (app/brands.py). Source: general market knowledge, not the evaluation sets. categories: allowed scan categories, the first is the default; a strong match moves any other category to the default. commonWord: the name is also an everyday or place word printed on labels, so it is matched only in the model's brand field, never in OCR text.",
+  "_about": "Romanian/regional drink brands for fuzzy matching after the scan model (app/brands.py). Source: general market knowledge, not the evaluation sets. categories: allowed scan categories, the first is the default; a strong match (exact whole brand from the model, or exact name in OCR) moves any other category to the default, except that a water result and an alcoholic category or ABV above 0.5 never move to a non-alcoholic one. commonWord: the name is also an everyday or place word printed on labels, so it is matched only in the model's brand field, never in OCR text.",
   "brands": [
     {"name": "Timișoreana", "aliases": ["Timisoreana"], "categories": ["beer"], "parent": "Ursus Breweries"},
     {"name": "Ursus", "aliases": ["Ursus Premium", "Ursus Retro"], "categories": ["beer"], "parent": "Ursus Breweries"},
-    {"name": "Ciuc", "aliases": ["Ciuc Premium"], "categories": ["beer"], "parent": "Heineken România"},
+    {"name": "Ciuc", "aliases": ["Ciuc Premium"], "categories": ["beer"], "parent": "Heineken România", "commonWord": true},
     {"name": "Bergenbier", "aliases": [], "categories": ["beer"], "parent": "Molson Coors"},
     {"name": "Silva", "aliases": [], "categories": ["beer"], "parent": "Heineken România", "commonWord": true},
     {"name": "Golden Brau", "aliases": ["Golden Brău"], "categories": ["beer"], "parent": "Heineken România"},
@@ -42,16 +42,16 @@
     {"name": "Wodka Gorbatschow", "aliases": ["Gorbatschow"], "categories": ["spirit"]},
     {"name": "Bucovina", "aliases": [], "categories": ["water", "spirit", "soda_mixer"], "commonWord": true},
 
-    {"name": "Borsec", "aliases": [], "categories": ["water", "soda_mixer"]},
+    {"name": "Borsec", "aliases": [], "categories": ["water", "soda_mixer"], "commonWord": true},
     {"name": "Dorna", "aliases": [], "categories": ["water", "dairy_cream", "soda_mixer"], "commonWord": true},
     {"name": "Aqua Carpatica", "aliases": [], "categories": ["water", "soda_mixer"]},
     {"name": "Izvorul Minunilor", "aliases": [], "categories": ["water", "soda_mixer"]},
     {"name": "Izvorul Alb", "aliases": [], "categories": ["water", "soda_mixer"]},
     {"name": "Perla Harghitei", "aliases": [], "categories": ["water", "soda_mixer"]},
-    {"name": "Biborțeni", "aliases": ["Biborteni"], "categories": ["water", "soda_mixer"]},
-    {"name": "Zizin", "aliases": [], "categories": ["water", "soda_mixer"]},
-    {"name": "Stânceni", "aliases": ["Stanceni"], "categories": ["water", "soda_mixer"]},
-    {"name": "Bilbor", "aliases": [], "categories": ["water", "soda_mixer"]},
+    {"name": "Biborțeni", "aliases": ["Biborteni"], "categories": ["water", "soda_mixer"], "commonWord": true},
+    {"name": "Zizin", "aliases": [], "categories": ["water", "soda_mixer"], "commonWord": true},
+    {"name": "Stânceni", "aliases": ["Stanceni"], "categories": ["water", "soda_mixer"], "commonWord": true},
+    {"name": "Bilbor", "aliases": [], "categories": ["water", "soda_mixer"], "commonWord": true},
 
     {"name": "Prigat", "aliases": [], "categories": ["juice"]},
     {"name": "Cappy", "aliases": ["Cappy Pulpy"], "categories": ["juice"], "parent": "Coca-Cola"},

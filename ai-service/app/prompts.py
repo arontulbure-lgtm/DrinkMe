@@ -20,9 +20,8 @@ Categories (pick exactly one, or null when it is not a drink ingredient): {", ".
 - wine: still red, white and rosé wine, including semi-sparkling rosé and fortified wine. sparkling_wine: champagne,
   prosecco, cava, sekt, spumant and other fizzy wines. A wine is never a juice or a liqueur.
 - syrup: any syrup or cordial meant to be diluted ("sirop", "à diluer", "concentrate"), including sugar-free/zero syrups.
-- dairy_cream: milk, cream, whipping cream, sour cream, drinkable yogurt, kefir, plant milks, in any language
-  (Romanian: lapte, smântână, frișcă, iaurt de băut, sana, chefir, lapte bătut). A milk or cream carton or bottle IS a
-  drink ingredient. fresh_fruit, herb_spice: fresh produce and spices.
+- dairy_cream: milk, cream, whipping cream, plant milks, coconut cream, in any language (Romanian: lapte, frișcă,
+  smântână dulce / pentru frișcă). A milk or cream carton or bottle IS a drink ingredient. fresh_fruit, herb_spice: fresh produce and spices.
 - Candy, mints, chewing gum, tea bags, coffee beans, pickles, sauces and snacks are NOT drink ingredients.
 Rules:
 - isDrinkIngredient is false for anything else: medicines, supplements, cleaning products, cosmetics, tobacco, objects, people, animals, food that is not used in drinks.

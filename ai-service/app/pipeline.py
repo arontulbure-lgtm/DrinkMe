@@ -66,12 +66,11 @@ def build_scan_result(raw: dict[str, Any], ocr_lines: list[str], settings: Setti
         category = "water"
     if category is None:
         return result("unclear", None, True)
-    brand, category = brands.resolve(_clean(parsed.brand, 80), _clean(parsed.product, 120), ocr_lines, category)
-
     abv = _num(parsed.abv, 0, 96)
     ocr_abv = imaging.abv_from_text(ocr_lines)
     if ocr_abv is not None and (abv is None or abs(abv - ocr_abv) > 1.5):
         abv = ocr_abv  # the printed number wins over the model's reading
+    brand, category = brands.resolve(_clean(parsed.brand, 80), _clean(parsed.product, 120), ocr_lines, category, abv)
     volume = _num(parsed.volumeMl, 1, 10_000) or imaging.volume_from_text(ocr_lines)
 
     item = ScanItem(

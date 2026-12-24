@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from .taxonomy import ALCOHOLIC_CATEGORIES, NON_ALCOHOLIC_MAX_ABV
+
 _DATA = Path(__file__).with_name("data") / "brands_ro.json"
 OCR_MAX_CHARS = 600
 # A "brand" made only of these words is a description the model copied ("SUC NATURAL", "Ceai Negru").
@@ -21,6 +23,10 @@ suc sucuri natural nectar bautura racoritoare ceai negru verde lapte smantana fr
 minerala plata carbogazoasa bere blonda bruna vin rosu alb roze sec demisec dulce sirop original premium classic
 fresh juice water tea milk cream beer wine syrup the de cu si la
 """.split())
+# A joined OCR window starting with one of these is a phrase ("imbuteliat la Dorna"), never a multi-word brand.
+LEADING_STOPWORDS = frozenset("la de cu din in pe si the of by and a al".split())
+# "Jack Daniel's & Coca-Cola": a co-branded ready-to-drink; the list brand is only half of the name.
+_CO_BRANDED = re.compile(r"[&+]|\b(?:and|x|si|și)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -28,6 +34,7 @@ class BrandMatch:
     name: str
     categories: tuple[str, ...]
     exact: bool
+    whole: bool = False  # exact, and the alias is the whole text (not a part of a longer string)
 
 
 def fold(text: str | None) -> str:
@@ -74,38 +81,55 @@ def _levenshtein(a: str, b: str, limit: int) -> int:
 def match_brand(text: str | None, *, ocr: bool = False) -> BrandMatch | None:
     """Best list brand found in text (diacritics, case, spacing ignored; a few misread letters allowed)."""
     words = fold(text[:OCR_MAX_CHARS] if text else "").split()
-    best: tuple[int, int, dict] | None = None  # (edits, -alias length, entry): lower is better
+    best: tuple[int, int, dict, bool] | None = None  # (edits, -alias length, entry, whole): lower is better
     for alias, n_words, entry in _aliases():
         if ocr and entry.get("commonWord"):
             continue
         limit = _max_edits(len(alias), ocr)
         for size in {max(1, n_words - 1), n_words, n_words + 1}:
             for i in range(len(words) - size + 1):
+                if ocr and size > 1 and words[i] in LEADING_STOPWORDS:
+                    continue
                 edits = _levenshtein("".join(words[i:i + size]), alias, limit)
                 if edits <= limit and (best is None or (edits, -len(alias)) < best[:2]):
-                    best = (edits, -len(alias), entry)
+                    best = (edits, -len(alias), entry, size == len(words))
     if best is None:
         return None
     entry = best[2]
-    return BrandMatch(name=entry["name"], categories=tuple(entry["categories"]), exact=best[0] == 0)
+    return BrandMatch(name=entry["name"], categories=tuple(entry["categories"]), exact=best[0] == 0,
+                      whole=best[0] == 0 and best[3])
+
+
+def _may_change_category(old: str, new: str, abv: float | None, model_brand: bool) -> bool:
+    if old == "water":  # water first: only a tonic/soda the model read as water (exact brand) may leave it
+        return model_brand and new == "soda_mixer"
+    if new in ALCOHOLIC_CATEGORIES:
+        return True
+    # Alcohol policy: never relabel an alcoholic item (by category or printed ABV) as non-alcoholic.
+    return old not in ALCOHOLIC_CATEGORIES and (abv is None or abv <= NON_ALCOHOLIC_MAX_ABV)
 
 
 def resolve(brand: str | None, product: str | None, ocr_lines: list[str],
-            category: str) -> tuple[str | None, str]:
+            category: str, abv: float | None = None) -> tuple[str | None, str]:
     """Returns (brand, category) after the brand list.
 
     The model's brand is matched first; only when it is missing or generic are the product and OCR text searched
     (strictly). A category outside the brand's known categories is replaced only on a strong match: the model's
-    own brand reading, or an exact name in the OCR text.
+    whole brand equal to a list name, or an exact name in the OCR text; a fuzzy or partial match only fixes the
+    name. A water result, an alcoholic category and an ABV above 0.5 are never moved to a non-alcoholic category.
     """
-    if brand and not is_generic(brand):
+    from_model = bool(brand) and not is_generic(brand)
+    if from_model:
         match = match_brand(brand)
-        strong = True
+        if match is not None and not match.whole and _CO_BRANDED.search(brand):
+            return brand, category  # co-branded RTD: keep the model's brand
+        strong = match is not None and match.whole
     else:
         match = match_brand(" ".join(filter(None, [product, *ocr_lines])), ocr=True)
         strong = match is not None and match.exact
     if match is None:
         return brand, category
-    if strong and category not in match.categories:
-        category = match.categories[0]
+    new = match.categories[0]
+    if strong and category not in match.categories and _may_change_category(category, new, abv, from_model):
+        category = new
     return match.name, category
