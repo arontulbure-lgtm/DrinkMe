@@ -32,7 +32,7 @@ description: The JSON schema of an AI-generated DrinkMe recipe (v1) and the safe
 - `abv` is per ingredient. The server raises an `abv` the model set too low for a known alcoholic category
   (spirit 40, liqueur 25, vermouth/aperitif 16, wine 12, sparkling 12, beer 5, cider 5, bitters 40) - the model is not trusted.
 - Standard drinks = Σ(ml × abv/100 × 0.789 g/ml) / 10 g. `estimatedAbv` = ethanol ml / total liquid ml × 100 (dilution ignored).
-- `isAlcoholic` = standardDrinks > 0. An ingredient ABV ≤ 0.5 % with no alcohol word in its name counts as 0 (the app's non-alcoholic line); a known item (scan, or a Smart Bar item with its scan category/ABV) sets its ingredient's ABV, never below the name's floor. A recipe marked non-alcoholic that names an alcoholic drink is dropped.
+- `isAlcoholic` = standardDrinks > 0. An ingredient ABV ≤ 0.5 % with no alcohol word in its name counts as 0 (the app's non-alcoholic line); a known item (scan, or a Smart Bar item with its scan category/ABV) sets its ingredient's ABV, never below the name's floor. A known non-alcoholic item lowers its ingredient to 0 only when that is certain: an invented trace ABV < 3 % on an ingredient with no alcohol word, or an item whose own name declares it alcohol-free ("0.0", "0 % alc", "fără alcool"; a bare "0%" or "0% sugar" is not one). A declared item renames an ingredient with an alcohol word after itself ("Smirnoff 0.0", never bare "Smirnoff"). Anything else fails closed and stays alcoholic; a non-alcoholic category never zeroes an alcoholic name. A recipe marked non-alcoholic that names an alcoholic drink is dropped.
 
 ## Safety rules (server/ai/recipeSafety.js; validated after every generation)
 | # | Rule | Action |

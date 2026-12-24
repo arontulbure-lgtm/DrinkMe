@@ -36,6 +36,13 @@ is ever deleted; the "coming soon" previews stay.
   working against the old server (status 404 → previews; saved recipes hidden).
 - **App**: no store rollback needed; the server flag controls everything the app shows.
 
+## Release log
+- **1.0.0-rc2 (2026-12-24):** additive contract only. Schema v1 unchanged; no new routes, flags or env vars.
+  `POST /api/smart-bar` takes optional `category` + `abv` (older apps simply omit them; older entries count by name),
+  and the recipe stream's `start` line adds `expected` (the app falls back to its own batch size when it is missing).
+  Brand matcher and the stricter ABV/near-duplicate rules live in the ai-service and server only. Order as above:
+  ai-service → server → app; rollback of any one part leaves the others working.
+
 ## Changing the contract later
 - Adding an enum value (category, status, warning) is additive: the app tolerates unknown values. Removing or renaming
   one, or a new required field, needs `schemaVersion` "2" served next to "1" (`/v2/*` on the ai-service).

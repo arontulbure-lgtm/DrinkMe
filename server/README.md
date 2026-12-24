@@ -81,14 +81,14 @@ Access: `signed in` = signed in and 18+ confirmed. `owner` = `:id` must be the c
 | POST | `/api/reports` | signed in, not suspended | `{ targetType, targetId, reason, details? }` |
 | GET | `/api/notifications` | signed in | Items carry `params` (`actorName`, `drinkName`, `variant`) for the app's ro/en text |
 | POST | `/api/notifications/read` | signed in | Marks all read |
-| GET, POST | `/api/smart-bar` | signed in | |
+| GET, POST | `/api/smart-bar` | signed in | POST `{ name, quantity, unit?, category?, abv? }`; `category` (an AI scan category) and `abv` (0-100) are optional, from a confirmed scan, and `abv` needs `category` (else 400) |
 | DELETE | `/api/smart-bar/:itemId` | signed in | |
 | GET | `/api/ai/status` | signed in | `?language=en\|ro`. The app's AI flag: `available`, `provider`, `noticeAccepted`, `settings` (basics, photo opt-in) |
 | POST | `/api/ai/notice` | signed in | `{ version: 1 }` accepts the AI notice; scan and recipes need it (403 `ai_notice_required`) |
 | PUT | `/api/ai/settings` | signed in | `{ basics?: string[] \| null, photoOptIn?: boolean }`; turning the opt-in off deletes kept photos |
 | POST | `/api/ai/scan` | signed in, AI notice | JSON `{ imageBase64, language }` (JPEG/PNG/WebP, 7 MB). See Local AI |
 | POST | `/api/ai/barcode` | signed in | `{ ean, language }`, Open Food Facts lookup; works with AI off |
-| POST | `/api/ai/recipes` | signed in, AI notice | `{ mode: 'scan'\|'smart_bar', item?, language, newSession?, stream? }` → `{ recipes, exhausted }`; with `stream: true`, NDJSON lines (start / recipe / done / error), one recipe as soon as it passes validation |
+| POST | `/api/ai/recipes` | signed in, AI notice | `{ mode: 'scan'\|'smart_bar', item?, language, newSession?, stream? }` → `{ recipes, exhausted }`; with `stream: true`, NDJSON lines (start with `expected` / recipe / done / error), one recipe as soon as it passes validation |
 | GET, POST | `/api/recipes/saved` | signed in | Saved AI recipes (max 200); POST `{ recipe }` re-validates it |
 | DELETE | `/api/recipes/saved/:recipeId` | signed in | |
 | GET | `/api/admin/reports` | admin | `?status=open\|resolved`, see Moderation |

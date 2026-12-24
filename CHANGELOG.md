@@ -2,6 +2,33 @@
 
 Notable changes to DrinkMe (client and server). Newest first. Details: `server/README.md`, `.claude/skills/drinkme-backend-api/SKILL.md`, `AUTONOMOUS_RUN_LOG.md`.
 
+## 1.0.0-rc2 – 2026-12-24
+
+Second release candidate: fixes from the rc1 Android end-to-end run and the AI track. Status, tests and open lows: `docs/LAUNCH_READINESS.md` (rc2 section). Contract changes are additive; AI schema v1 is unchanged, no new routes or env vars (`docs/ai/ROLLOUT.md`).
+
+### Added
+- **Romanian/regional brand list** (85 brands, `ai-service/app/data/brands_ro.json`) with a conservative matcher applied after the scan model: only an exact match of the whole model brand can change the category; an alcoholic scan is never relabelled non-alcoholic; OCR text never moves a scan into an alcoholic category. Why: the model misread Romanian names and picked categories that did not fit known brands.
+- **Near-duplicate recipe filter across batches** (`server/ai/similarity.js`, safety rule S12): the same drink under another name is dropped and its slot regenerated. Why: rc1 known issue 7.
+- Smart Bar items keep the scan's category and ABV: `POST /api/smart-bar` takes optional `category` and `abv` (an `abv` only together with a `category`).
+- "Non-alcoholic" pill on post cards (rc1 known issue 6).
+- Create Post asks before discarding a filled draft on Back (rc1 known issue 5).
+- Client unit tests: `npm run test:client` (node:test with TypeScript type stripping, loader in `scripts/client-test/`; tests in `src/lib/__tests__/`).
+
+### Changed
+- Recipe ABV: known items (a scan, a Smart Bar item) set their ingredient's ABV; known-item ABV floors include Romanian alcoholic brands. Zeroing fails closed: a non-alcoholic chip only clears an invented trace ABV (< 3 %) on an ingredient with no alcohol word, or an item whose own name declares it alcohol-free ("0.0", "fără alcool"); such an ingredient is renamed after the item ("Smirnoff 0.0", never bare "Smirnoff"). Why: a wrong chip must never make an alcoholic drink look alcohol-free to a minor.
+- `dairy_cream` prompt limited, so drinks are not scanned as cream.
+- Recipe stream: the `start` line carries `expected` (most recipes a batch can deliver); the app shows "Recipe X of up to N".
+- Explore: Trending and search follow the category chip; a single "Discover" heading (rc1 known issue 3).
+- firebase 13.5.1 (from 12); 16 React Compiler lint warnings fixed (0 left).
+- npm audit: server 2 critical → 0 (6 moderate left in firebase-admin dependencies); client 18 → 9, 0 critical.
+
+### Scan accuracy
+held-out v1: 76.3% → {{V1}}; blind v2: {{V2}} (see docs/ai/EVAL_REPORT.md)
+
+### Known behaviour
+- A plain "URSUS Cooler" scanned with the soda chip counts as beer unless its name says 0 %, 0.0 or fără alcool.
+- Zarea keeps a 40 % spirit ABV floor.
+
 ## 1.0.0-rc1 (2026-11-23)
 
 Release candidate for the official launch. Readiness, accepted issues and the owner checklist: `docs/LAUNCH_READINESS.md`.

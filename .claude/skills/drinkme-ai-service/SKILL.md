@@ -68,6 +68,19 @@ See the recipe-schema skill.
   `onRecipe` callback used for streaming.
 - `server/ai/schemas.js`, `server/ai/recipeSafety.js`, `server/ai/taxonomy.js`, `server/ai/openFoodFacts.js`,
   `server/ai/photoStore.js` (only used while `AI_PHOTO_OPT_IN_ENABLED` is on; otherwise `deleteAll()` at start).
+- Known items (`server/ai/recipeSafety.js`): `knownItemFor` (the confirmed scan) and `knownItemForBarItem` (a Smart Bar
+  entry; one added from a scan carries `category` and optional `abv`, see `POST /api/smart-bar`). A known item sets its
+  ingredient's ABV, never below the ingredient name's floor (floors include Romanian alcoholic brands). A
+  non-alcoholic category on an alcoholic name falls back to the name floor. Zeroing fails closed: only a trace ABV
+  < 3 % on an ingredient with no alcohol word, or an item whose name declares it alcohol-free ("0.0", "fara alcool"),
+  becomes 0; a declared item renames its ingredient ("Smirnoff 0.0"). An older bar entry without a category gives a
+  known ABV only when its name has an alcohol word.
+- Near-duplicates (`server/ai/similarity.js`, rule S12): a recipe too close to one already shown in the session or
+  earlier in the batch is dropped and its slot regenerated; thresholds in the recipe-schema skill.
+- Brand matcher (ai-service, `ai-service/app/brands.py` + `data/brands_ro.json`, 85 Romanian/regional brands), after
+  the scan model: only an exact match of the whole model brand may change the category; an alcoholic scan is never
+  relabelled non-alcoholic; a match that does not fit the final category is ignored; OCR text (fuzzy matches, place
+  names) never changes the category and never moves a scan into alcohol. Unknown brands the model read are kept.
 - ai-service scan: 4B first; an optional second model (`DRINKME_SECOND_PASS_MODEL`, off by default) only for
   `unclear`/low-confidence answers, inside a 17 s total budget (held-out eval: no gain, so off).
 - Per-user daily limits `AI_DAILY_SCAN_LIMIT` (20) / `AI_DAILY_RECIPE_LIMIT` (10), rolling 24 h; 429
@@ -82,7 +95,7 @@ See the recipe-schema skill.
   | `POST /api/ai/scan` | JSON `{imageBase64, language}`; needs notice; 18+; one request per user, then AI limiter |
   | `POST /api/ai/barcode` | `{ean, language}`; EAN-8/12/13 checksum; Open Food Facts; no notice needed, works with AI off |
   | `POST /api/ai/report` | `{kind: 'recipe'\|'scan', reason: 'offensive'\|'unsafe'\|'wrong'\|'other', ...}` → audit entry `ai.output_reported` (Google Play AI content policy) |
-  | `POST /api/ai/recipes` | `{mode, item?, language, newSession?, stream?}`; returns `{recipes, exhausted}`; with `stream: true` NDJSON lines `start` / `recipe` (one per recipe) / `done` / `error` (client: `streamRecipes` in `src/lib/ai.ts`, XHR) |
+  | `POST /api/ai/recipes` | `{mode, item?, language, newSession?, stream?}`; returns `{recipes, exhausted}`; with `stream: true` NDJSON lines `start` (`{type, schemaVersion, expected}`; `expected` = most recipes the batch can deliver, the app shows "Recipe X of up to N"; older servers omit it) / `recipe` (one per recipe) / `done` (`count` is the real number) / `error` (client: `streamRecipes` in `src/lib/ai.ts`, XHR) |
   | `GET /api/recipes/saved` · `POST /api/recipes/saved` · `DELETE /api/recipes/saved/:recipeId` | saved recipes (max 200) |
 - Error codes to the app (each has an `ai.errors.*` string in ro/en): `ai_disabled` 503, `ai_notice_required` 403,
   `ai_rate_limit` 429, `ai_daily_limit` 429, `ai_busy` 409 (one AI request per user at a time), `ai_unavailable` 503 (provider down),
