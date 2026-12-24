@@ -42,13 +42,16 @@ export function LocationPickerModal({ visible, onClose, onSelect, initialValue }
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<LocationSuggestion[]>([]);
 
-  useEffect(() => {
+  // Reset the search each time the modal opens (or its initial value changes while open), during render.
+  const [prevOpen, setPrevOpen] = useState({ visible, initialValue });
+  if (prevOpen.visible !== visible || prevOpen.initialValue !== initialValue) {
+    setPrevOpen({ visible, initialValue });
     if (visible) {
       setQuery(initialValue ?? '');
       setResults([]);
       setError(null);
     }
-  }, [visible, initialValue]);
+  }
 
   const fetchSuggestions = useCallback(
     async (search: string) => {

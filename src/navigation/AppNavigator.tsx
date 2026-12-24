@@ -86,9 +86,8 @@ export function AppNavigator() {
   // such way out.
   const [skippedNameUid, setSkippedNameUid] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!isAuthenticated) setSkippedNameUid(null);
-  }, [isAuthenticated]);
+  // Forget the skip on sign-out (adjusted during render, not in an effect).
+  if (!isAuthenticated && skippedNameUid !== null) setSkippedNameUid(null);
 
   // Without this, signing in to a deleted account would just return to the sign-in screen with no reason.
   useEffect(() => {

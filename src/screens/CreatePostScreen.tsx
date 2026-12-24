@@ -159,9 +159,8 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
 
   // Fills the form from the fetched post: the first time, and again when a fresher copy arrives while the
   // user has not changed anything yet. Once they have, the form and the post it is compared with stay.
-  useEffect(() => {
-    if (!fetchedEditDrink || fetchedEditDrink === originalDrink) return;
-    if (originalDrink && !isFormUnchanged) return;
+  // Adjusted during render (not in an effect); it stops once originalDrink is the fetched copy.
+  if (fetchedEditDrink && fetchedEditDrink !== originalDrink && (!originalDrink || isFormUnchanged)) {
     setOriginalDrink(fetchedEditDrink);
     setDrinkName(fetchedEditDrink.name);
     setDescription(fetchedEditDrink.description);
@@ -169,7 +168,7 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
     setLocation(fetchedEditDrink.location ?? '');
     setIsAlcoholic(fetchedEditDrink.isAlcoholic !== false);
     setCategory(getInitialCategory(fetchedEditDrink));
-  }, [fetchedEditDrink, originalDrink, isFormUnchanged]);
+  }
 
   const isOwnPost = !!originalDrink && originalDrink.userId === serverUserId;
   const isEditFormReady = isEditMode && isOwnPost;

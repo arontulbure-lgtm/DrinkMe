@@ -21,8 +21,9 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
   const request = route.params;
   const { t, locale } = useLocalization();
   const { profile } = useAuth();
-  const [batches, setBatches] = useState<AiRecipe[][]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  // The first batch starts on mount, so the screen opens in the state beginBatch(true) would set.
+  const [batches, setBatches] = useState<AiRecipe[][]>([[]]);
+  const [isLoading, setIsLoading] = useState(true);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [exhausted, setExhausted] = useState(false);
   const isMounted = useRef(true);
@@ -33,12 +34,15 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
   const toggleSaved = useToggleSavedRecipe();
   const savedIds = useMemo(() => new Set((savedQuery.data ?? []).map((r) => r.id)), [savedQuery.data]);
 
-  const load = useCallback(async (newSession: boolean) => {
+  const beginBatch = (newSession: boolean) => {
     setIsLoading(true);
     setErrorKey(null);
     setCurrentCount(0);
     // A new batch starts as an empty group that fills while recipes arrive.
     setBatches((previous) => (newSession ? [[]] : [...previous, []]));
+  };
+
+  const runStream = useCallback(async (newSession: boolean) => {
     const handle = streamRecipes(request, locale, newSession, (recipe) => {
       if (!isMounted.current) return;
       setCurrentCount((n) => n + 1);
@@ -65,9 +69,16 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
     }
   }, [locale, request]);
 
+  const load = (newSession: boolean) => {
+    beginBatch(newSession);
+    runStream(newSession);
+  };
+
   useEffect(() => {
     isMounted.current = true;
-    load(true);
+    // False positive: runStream sets state only after `await` or from stream callbacks, never synchronously.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    runStream(true);
     return () => {
       isMounted.current = false;
       streamRef.current?.cancel();
