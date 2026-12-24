@@ -288,6 +288,30 @@ describe('GET /api/drinks ?category=', () => {
     assert.equal(res.body.nextCursor, null);
   });
 
+  // Explore sends the selected chip with its search and Trending requests too.
+  test('category and alcoholic=false combine with the text search and with trending', async (t) => {
+    const server = await startServer({}, { dbFixture: fixture() });
+    t.after(() => server.stop());
+
+    const wineSearch = await call(server, 'GET', '/api/drinks?q=iasi&category=wine', 'viewer');
+    assert.equal(wineSearch.status, 200);
+    assert.deepEqual(wineSearch.body.items.map((d) => d.id), [33, 30], 'wine posts matching "iasi"; coffee post 31 left out');
+
+    const nonAlcoholicSearch = await call(server, 'GET', '/api/drinks?q=iasi&alcoholic=false', 'viewer');
+    assert.equal(nonAlcoholicSearch.status, 200);
+    assert.deepEqual(nonAlcoholicSearch.body.items.map((d) => d.id), [31], 'only the non-alcoholic match');
+
+    // The search pages over the filtered list: full pages, every wine match once (own and partner posts included).
+    const paged = await loadAll(server, 'viewer', { q: 'post', category: 'wine', limit: '6' });
+    assert.deepEqual(paged.ids, [PARTNER, OWN, ...[...WINE_IDS].sort((x, y) => y - x)], 'newest first');
+
+    const trending = await call(server, 'GET', '/api/drinks?scope=discover&sort=trending&alcoholic=false&limit=6', 'viewer');
+    assert.equal(trending.status, 200);
+    assert.ok(trending.body.items.length > 0);
+    assert.ok(trending.body.items.every((d) => d.isAlcoholic === false), 'only non-alcoholic posts are ranked');
+    assert.equal(trending.body.nextCursor, null);
+  });
+
   test('an invalid category value gives 400', async (t) => {
     const server = await startServer({}, { dbFixture: fixture() });
     t.after(() => server.stop());

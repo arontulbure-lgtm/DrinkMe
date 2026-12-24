@@ -8,11 +8,11 @@ import { apiFetch } from '../lib/api';
 import { flattenPages, getNextCursor } from '../lib/drinkCache';
 import { getPartnerLabelKey, usePartnerAction } from '../lib/usePartnerAction';
 import { useDrinkToggles } from '../lib/useDrinkToggles';
+import { ExploreFilterId, getDrinkFilterQuery } from '../lib/exploreFilters';
 import {
   ALCOHOLIC_DRINK_CATEGORIES,
   BaseUser,
   Drink,
-  DrinkCategory,
   NON_ALCOHOLIC_DRINK_CATEGORIES,
   Page,
 } from '../types/api';
@@ -27,9 +27,6 @@ import { TabScreenProps } from '../navigation/types';
 
 const TRENDING_LIMIT = 6;
 const SEARCH_MIN_LENGTH = 2;
-
-// 'all' and 'non-alcoholic' as before; every other chip is a post category the server filters on.
-type ExploreFilterId = 'all' | 'non-alcoholic' | DrinkCategory;
 
 export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,11 +67,10 @@ export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>)
   const drinkSearchTerm = rawQuery.toLowerCase();
   const isDrinkSearch = !isUserQuery && rawQuery.length >= SEARCH_MIN_LENGTH;
 
-  // The server filters before paging, so a match on a later page is found. Each chip has its own cache.
-  // Posts without a category (tags: []) show only under All, and Non-alcoholic when isAlcoholic is false.
-  const isNonAlcoholicFilter = activeFilter === 'non-alcoholic';
-  const categoryFilter: DrinkCategory | undefined =
-    activeFilter === 'all' || activeFilter === 'non-alcoholic' ? undefined : activeFilter;
+  // The server filters before ranking and paging, so a match on a later page is found. Each chip has its own
+  // cache, for Discover, Trending and the search alike. Posts without a category (tags: []) show only under
+  // All, and Non-alcoholic when isAlcoholic is false.
+  const filterQuery = getDrinkFilterQuery(activeFilter);
   const {
     data: discoverPages,
     refetch: refetchDiscover,
@@ -91,8 +87,7 @@ export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>)
       apiFetch<Page<Drink>>('/api/drinks', {
         query: {
           scope: 'discover',
-          alcoholic: isNonAlcoholicFilter ? 'false' : undefined,
-          category: categoryFilter,
+          ...filterQuery,
           before: pageParam,
         },
       }),
@@ -100,10 +95,12 @@ export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>)
   });
 
   const { data: trendingPage } = useQuery<Page<Drink>>({
-    queryKey: ['drinks.trending'],
+    queryKey: ['drinks.trending', activeFilter],
     enabled: !!serverUserId,
     queryFn: () =>
-      apiFetch<Page<Drink>>('/api/drinks', { query: { scope: 'discover', sort: 'trending', limit: TRENDING_LIMIT } }),
+      apiFetch<Page<Drink>>('/api/drinks', {
+        query: { scope: 'discover', sort: 'trending', limit: TRENDING_LIMIT, ...filterQuery },
+      }),
   });
 
   const { data: users = [] } = useQuery<BaseUser[]>({
@@ -121,10 +118,11 @@ export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>)
     fetchNextPage: fetchMoreSearch,
     isFetchingNextPage: isFetchingMoreSearch,
   } = useInfiniteQuery({
-    queryKey: ['drinks.search', drinkSearchTerm],
+    queryKey: ['drinks.search', drinkSearchTerm, activeFilter],
     enabled: !!serverUserId && isDrinkSearch,
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam }) => apiFetch<Page<Drink>>('/api/drinks', { query: { q: drinkSearchTerm, before: pageParam } }),
+    queryFn: ({ pageParam }) =>
+      apiFetch<Page<Drink>>('/api/drinks', { query: { q: drinkSearchTerm, ...filterQuery, before: pageParam } }),
     getNextPageParam: getNextCursor,
   });
 
@@ -365,11 +363,8 @@ export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>)
               </View>
             )}
 
+            {/* No heading of its own: "Discover" titles the post list below, once. */}
             <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="bulb-outline" size={18} color="#8B5FBF" />
-                <Text style={styles.sectionTitle}>{t('explore.sections.discover')}</Text>
-              </View>
               <View style={styles.discoverCard}>
                 <Ionicons name="calendar" size={24} color="#8B5FBF" />
                 <View style={styles.discoverContent}>

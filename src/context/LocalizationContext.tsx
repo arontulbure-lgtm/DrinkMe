@@ -146,6 +146,7 @@ const translations = {
       edit: 'Edit post',
       edited: 'edited',
       editedLabel: 'Edited',
+      nonAlcoholic: 'Non-alcoholic',
     },
     editPost: {
       title: 'Edit Post',
@@ -493,6 +494,12 @@ const translations = {
       alcoholic: 'Alcoholic',
       nonAlcoholic: 'Non-alcoholic',
       rateStars: '{{count}} out of 5 stars',
+      discardTitle: 'Discard this post?',
+      discardMessage: 'Your photo and the details you entered will be lost.',
+      discardEditTitle: 'Discard changes?',
+      discardEditMessage: 'Your changes to this post will be lost.',
+      discardConfirm: 'Discard',
+      keepEditing: 'Keep editing',
     },
     languageSettings: {
       title: 'Language',
@@ -851,6 +858,7 @@ const translations = {
       edit: 'Editează postarea',
       edited: 'editată',
       editedLabel: 'Editată',
+      nonAlcoholic: 'Fără alcool',
     },
     editPost: {
       title: 'Editează postarea',
@@ -1197,6 +1205,12 @@ const translations = {
       alcoholic: 'Cu alcool',
       nonAlcoholic: 'Fără alcool',
       rateStars: '{{count}} din 5 stele',
+      discardTitle: 'Renunți la postare?',
+      discardMessage: 'Fotografia și detaliile introduse se vor pierde.',
+      discardEditTitle: 'Renunți la modificări?',
+      discardEditMessage: 'Modificările aduse postării se vor pierde.',
+      discardConfirm: 'Renunță',
+      keepEditing: 'Continuă editarea',
     },
     languageSettings: {
       title: 'Limba aplicației',

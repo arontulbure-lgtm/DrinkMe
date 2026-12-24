@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "check": "npm run typecheck && npm run lint",
+    "test:client": "node --import ./scripts/client-test/register.mjs --test \"src/lib/__tests__/*.test.ts\"",
     "test:ios": "node scripts/test-session.mjs",
     "test:android": "node scripts/test-session.mjs --platform android",
     "emulator": "node scripts/test-session.mjs --start-emulator",

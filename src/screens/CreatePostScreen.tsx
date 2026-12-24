@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -33,6 +33,7 @@ import {
   updateDrinkInCaches,
 } from '../lib/drinkCache';
 import { useRefreshIfSuspended } from '../lib/useRefreshIfSuspended';
+import { isDraftDirty } from '../lib/createPostDraft';
 import { useLocalization } from '../context/LocalizationContext';
 import {
   ALCOHOLIC_DRINK_CATEGORIES,
@@ -47,6 +48,9 @@ import LocationPickerModal from '../components/LocationPickerModal';
 import ListLoadState from '../components/ListLoadState';
 import { RootStackScreenProps } from '../navigation/types';
 import MediaImage from '../components/MediaImage';
+
+// The rating a new post starts with (and returns to after a successful post).
+const DEFAULT_RATING = 5;
 
 interface SelectedImage {
   uri: string;
@@ -109,7 +113,7 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
   const [originalDrink, setOriginalDrink] = useState<Drink | null>(cachedEditDrink ?? null);
   const [drinkName, setDrinkName] = useState(cachedEditDrink?.name ?? '');
   const [description, setDescription] = useState(cachedEditDrink?.description ?? '');
-  const [rating, setRating] = useState(cachedEditDrink?.rating ?? 5);
+  const [rating, setRating] = useState(cachedEditDrink?.rating ?? DEFAULT_RATING);
   const [location, setLocation] = useState(cachedEditDrink?.location ?? '');
   const [photo, setPhoto] = useState<SelectedImage | null>(null);
   const [isLocationPickerVisible, setLocationPickerVisible] = useState(false);
@@ -170,6 +174,44 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
   const isOwnPost = !!originalDrink && originalDrink.userId === serverUserId;
   const isEditFormReady = isEditMode && isOwnPost;
 
+  // Leaving (Android Back, Cancel, the iOS swipe) asks first when it would lose what the user entered.
+  // A new post: any photo, text, rating, type or category change. An edit: any field that differs from the post.
+  const hasUnsavedChanges = isEditMode
+    ? isEditFormReady && !isFormUnchanged
+    : isDraftDirty(
+      { photoUri: photo?.uri ?? null, drinkName, description, location, rating, isAlcoholic, category },
+      { rating: DEFAULT_RATING, isAlcoholic: isAgeConfirmed }
+    );
+  // Set right before a goBack that must not ask: after a successful save, or when the post is gone.
+  const skipLeaveConfirmRef = useRef(false);
+  const leaveWithoutConfirm = () => {
+    skipLeaveConfirmRef.current = true;
+    navigation.goBack();
+  };
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return undefined;
+    return navigation.addListener('beforeRemove', (event) => {
+      if (skipLeaveConfirmRef.current) return;
+      event.preventDefault();
+      Alert.alert(
+        t(isEditMode ? 'createPost.discardEditTitle' : 'createPost.discardTitle'),
+        t(isEditMode ? 'createPost.discardEditMessage' : 'createPost.discardMessage'),
+        [
+          { text: t('createPost.keepEditing'), style: 'cancel' },
+          {
+            text: t('createPost.discardConfirm'),
+            style: 'destructive',
+            onPress: () => {
+              skipLeaveConfirmRef.current = true;
+              navigation.dispatch(event.data.action);
+            },
+          },
+        ]
+      );
+    });
+  }, [hasUnsavedChanges, isEditMode, navigation, t]);
+
   const editPostMutation = useMutation<Drink, unknown, EditPostVariables>({
     mutationFn: ({ drinkId, payload }) => apiFetch<Drink>(`/api/drinks/${drinkId}`, {
       method: 'PUT',
@@ -183,7 +225,7 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
       trimAndInvalidate(queryClient, { queryKey: ['drinks.search'] });
       setOriginalDrink(updatedDrink);
       Alert.alert(t('editPost.title'), t('editPost.success'), [
-        { text: t('common.ok'), onPress: () => navigation.goBack() },
+        { text: t('common.ok'), onPress: leaveWithoutConfirm },
       ]);
     },
     // The form keeps what the user typed on every error, so a retry (after going back online) resends it.
@@ -192,7 +234,7 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
       if (isNotFoundError(error)) {
         if (isCurrentAuthUser(serverUserId)) removeDrinkFromCaches(queryClient, drinkId);
         Alert.alert(t('editPost.title'), t('post.notFound'), [
-          { text: t('common.ok'), onPress: () => navigation.goBack() },
+          { text: t('common.ok'), onPress: leaveWithoutConfirm },
         ]);
         return;
       }
@@ -237,13 +279,13 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
       setDrinkName('');
       setDescription('');
       setLocation('');
-      setRating(5);
+      setRating(DEFAULT_RATING);
       setIsAlcoholic(isAgeConfirmed);
       setCategory(null);
       setPhoto(null);
 
       Alert.alert(t('createPost.title'), t('createPost.success'), [
-        { text: t('common.ok'), onPress: () => navigation.goBack() },
+        { text: t('common.ok'), onPress: leaveWithoutConfirm },
       ]);
     },
     onError: (error) => {
@@ -381,7 +423,12 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
       >
         <View style={{ flex: 1 }}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('createPost.cancel')}
+            >
               <Text style={styles.cancelButton}>{t('createPost.cancel')}</Text>
             </TouchableOpacity>
             <Text style={styles.headerTitle}>{isEditMode ? t('editPost.title') : t('createPost.title')}</Text>
