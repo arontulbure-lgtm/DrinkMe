@@ -2,7 +2,7 @@
 // No validation library: each function returns a clean copy built from an allowlist, or null.
 import validator from 'validator';
 
-import { SCAN_CATEGORIES, SCAN_FLAGS, SCAN_STATUSES, abvFloor, isAlcoholicCategory, flagsFor } from './taxonomy.js';
+import { SCAN_CATEGORIES, SCAN_FLAGS, SCAN_STATUSES, NON_ALCOHOLIC_MAX_ABV, abvFloor, isAlcoholicCategory, flagsFor } from './taxonomy.js';
 
 export const RECIPE_UNITS = ['ml', 'g', 'piece'];
 export const RECIPE_METHODS = ['build', 'stir', 'shake', 'blend', 'muddle'];
@@ -110,7 +110,9 @@ export const normalizeRecipe = (raw, fallbackLanguage) => {
       name: ingName,
       amount: round(amount, 1),
       unit: ing.unit,
-      abv: Math.max(statedAbv, abvFloor(ingName)),
+      // A trace ABV (<= 0.5 %, the app's non-alcoholic line) on a juice or soda the model invented counts as 0;
+      // a name with an alcohol word always keeps at least its floor.
+      abv: Math.max(statedAbv > NON_ALCOHOLIC_MAX_ABV ? statedAbv : 0, abvFloor(ingName)),
       optional: ing.optional === true,
     });
   }

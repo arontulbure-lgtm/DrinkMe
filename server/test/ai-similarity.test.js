@@ -48,6 +48,26 @@ describe('isNearDuplicate: caught', () => {
   });
 });
 
+describe('isNearDuplicate: e2e rc2 H2 (small bar repeats)', () => {
+  const M = (name, ingredients, extra) => R(name, ingredients, { isAlcoholic: false, ...extra });
+  const cappy = (n = 60) => ml('Cappy Pulpy Piersici', n);
+  const highball = M('Pierci Highball', [cappy(), ml('orange juice', 60), ml('soda water', 60), piece('ice', 4), ml('salt', 1)]);
+  const sparkle = M('Pierci Sparkle', [ml('orange juice', 60), cappy(), ml('soda water', 60), ml('sugar', 5)], { method: 'stir', glass: 'wine glass' });
+  const citrusSip = M('Pierci Citrus Sip', [cappy(80), ml('orange juice', 40), ml('soda water', 80)], { method: 'shake', glass: 'coupe' });
+  const refresh = R('Pierci Highball Refresh', [ml('Ursus', 30, 5), ml('orange juice', 60), cappy(), ml('soda water', 40), piece('ice', 4)]);
+  const sourSip = R('Pierci Sour Sip', [ml('orange juice', 40), ml('Ursus', 40, 5), ml('soda', 40), cappy(40)], { method: 'shake', glass: 'rocks' });
+
+  test('the same 3+ main ingredients are the same drink, whatever the name, method or glass', () => {
+    assert.equal(near(citrusSip, highball), true);
+    assert.equal(near(citrusSip, sparkle), true);
+    assert.equal(near(sourSip, refresh), true);
+  });
+
+  test('a near-copy of a name with half the mains shared is a near-duplicate', () => {
+    assert.equal(near(refresh, highball), true);
+  });
+});
+
 describe('isNearDuplicate: kept apart', () => {
   test('same name words but different ingredients', () => {
     const a = R('Gin Fizz', [ml('gin', 45, 40), ml('lemon juice', 25), ml('soda water', 90)], { method: 'shake' });
@@ -77,6 +97,12 @@ describe('isNearDuplicate: kept apart', () => {
     const a = R('Limonadă cu mentă', [ml('suc de lămâie', 30), ml('apă minerală', 150), piece('mentă', 6)], { isAlcoholic: false, language: 'ro' });
     const b = R('Răcoritoare de castraveți', [ml('suc de lămâie', 20), ml('apă tonică', 150), piece('castravete', 3)], { isAlcoholic: false, language: 'ro' });
     assert.equal(near(a, b), false);
+  });
+
+  test('a 2-ingredient pair made the same way is a near-duplicate; made another way it is not', () => {
+    const a = R('Garden G&T', [ml('gin', 40, 40), ml('tonic water', 120)]);
+    assert.equal(near(a, R('Juniper Evening', [ml('gin', 50, 40), ml('tonic', 100)], { glass: 'copa' })), true);
+    assert.equal(near(a, R('Sapphire Tonic Martini', [ml('gin', 60, 40), ml('tonic water', 20)], { method: 'stir', glass: 'martini' })), false);
   });
 
   test('a recipe made only of basics never matches anything', () => {

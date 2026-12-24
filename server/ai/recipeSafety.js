@@ -3,7 +3,7 @@
 // (lower case, no accents), so they are written without diacritics.
 import { textMentionsAlcohol } from './alcoholWords.js';
 import { computeStrength } from './schemas.js';
-import { ALCOHOLIC_CATEGORIES, DEFAULT_ABV, foldText, isAlcoholicCategory } from './taxonomy.js';
+import { abvFloor, ALCOHOLIC_CATEGORIES, DEFAULT_ABV, foldText, isAlcoholicCategory, SCAN_CATEGORIES } from './taxonomy.js';
 
 export const MAX_STANDARD_DRINKS = 2;
 
@@ -154,13 +154,30 @@ export const knownItemFor = ({ names, category, abv }) => {
 
 const ALCOHOL_FREE_NAME = /(?:\b0[.,]0\b|alcohol[\s-]*free|non[\s-]*alcoholic|fara alcool|zero alcohol|alkoholfrei|sin alcohol|sans alcool)/;
 
+/**
+ * The known item for a Smart Bar entry. An entry added from a scan carries the confirmed category (and ABV when the
+ * label had one); an older entry has only its name, so only a name with an alcohol word (a beer brand, "gin") gives a
+ * known ABV, never a guessed 0. Returns { names, category, abv, zeroIsCertain } or null.
+ */
+export const knownItemForBarItem = (item) => {
+  const name = typeof item?.name === 'string' ? item.name : '';
+  if (!name) return null;
+  if (SCAN_CATEGORIES.includes(item.category)) {
+    return knownItemFor({ names: [name], category: item.category, abv: typeof item.abv === 'number' ? item.abv : null });
+  }
+  const floor = abvFloor(name);
+  return floor > 0 ? { names: [name], category: null, abv: floor, zeroIsCertain: false } : null;
+};
+
 const matchesKnown = (ingredientName, known) => known.names.some((name) => (
   isAllowedIngredient(ingredientName, [name]) || isAllowedIngredient(name, [ingredientName])
 ));
 
 /**
- * Raises the ABV of every ingredient that is a known item (the scanned bottle) to the item's real ABV, then
- * recomputes strength. The model's numbers are never trusted for the bottle the user actually scanned.
+ * Sets the ABV of every ingredient that is a known item (the scanned bottle, a Smart Bar item) to the item's real
+ * ABV, then recomputes strength. The model's numbers are never trusted for a bottle the user actually has: a beer
+ * the model calls 40 % counts as the beer's ABV. A known ABV never goes below the ingredient name's floor (an edited
+ * "gin 5 %" still counts 40 %), and an alcohol-free alternative ("non-alcoholic gin") never takes the bottle's ABV.
  */
 const applyKnownItems = (recipe, knownItems) => {
   if (!knownItems?.length) return recipe;
@@ -168,11 +185,12 @@ const applyKnownItems = (recipe, knownItems) => {
   const ingredients = recipe.ingredients.map((ingredient) => {
     const known = knownItems.find((k) => matchesKnown(ingredient.name, k));
     if (!known) return ingredient;
-    if (known.abv > ingredient.abv || (known.zeroIsCertain && ingredient.abv > 0)) {
-      changed = true;
-      return { ...ingredient, abv: known.abv };
-    }
-    return ingredient;
+    let abv = ingredient.abv;
+    if (known.abv > 0 && !ALCOHOL_FREE_NAME.test(foldText(ingredient.name))) abv = Math.max(known.abv, abvFloor(ingredient.name));
+    else if (known.zeroIsCertain) abv = 0;
+    if (abv === ingredient.abv) return ingredient;
+    changed = true;
+    return { ...ingredient, abv };
   });
   if (!changed) return recipe;
   const { estimatedAbv, standardDrinks } = computeStrength(ingredients);

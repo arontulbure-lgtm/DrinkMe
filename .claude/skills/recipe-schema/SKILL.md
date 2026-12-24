@@ -32,7 +32,7 @@ description: The JSON schema of an AI-generated DrinkMe recipe (v1) and the safe
 - `abv` is per ingredient. The server raises an `abv` the model set too low for a known alcoholic category
   (spirit 40, liqueur 25, vermouth/aperitif 16, wine 12, sparkling 12, beer 5, cider 5, bitters 40) - the model is not trusted.
 - Standard drinks = Σ(ml × abv/100 × 0.789 g/ml) / 10 g. `estimatedAbv` = ethanol ml / total liquid ml × 100 (dilution ignored).
-- `isAlcoholic` = standardDrinks > 0. A recipe marked non-alcoholic that names an alcoholic drink is dropped.
+- `isAlcoholic` = standardDrinks > 0. An ingredient ABV ≤ 0.5 % with no alcohol word in its name counts as 0 (the app's non-alcoholic line); a known item (scan, or a Smart Bar item with its scan category/ABV) sets its ingredient's ABV, never below the name's floor. A recipe marked non-alcoholic that names an alcoholic drink is dropped.
 
 ## Safety rules (server/ai/recipeSafety.js; validated after every generation)
 | # | Rule | Action |
@@ -48,7 +48,7 @@ description: The JSON schema of an AI-generated DrinkMe recipe (v1) and the safe
 | S9 | Schema invalid (any field); a missing ingredient ABV; an alcoholic ingredient not in ml; the model says alcoholic but no ingredient carries alcohol; an alcoholic recipe named or tagged mocktail / virgin / alcohol-free | drop |
 | S10 | Smart Bar mode: an ingredient or garnish not in the user's Smart Bar or basics | drop |
 | S11 | Scan mode: the scanned item is not an ingredient | drop |
-| S12 | Same normalised name already shown in this generation session, or a near-duplicate of a recipe shown in the session or earlier in the batch (`server/ai/similarity.js`: main-ingredient Jaccard ≥ 0.8 AND (name-token Jaccard ≥ 0.5 OR same method + glass); basics, optional items and garnish ignored) | drop, regenerate the slot (one retry) |
+| S12 | Same normalised name already shown in this generation session, or a near-duplicate of a recipe shown in the session or earlier in the batch (`server/ai/similarity.js`: main-ingredient Jaccard ≥ 0.8 AND (name-token Jaccard ≥ 0.5 OR same method + glass); OR the identical main-ingredient set with 3+ mains (2 mains: same method); OR name-token Jaccard ≥ 0.6 AND main-ingredient Jaccard ≥ 0.5; basics, optional items and garnish ignored) | drop, regenerate the slot (one retry) |
 | S13 | Under-18 or `mocktailsOnly`: any alcoholic recipe | drop |
 
 If fewer than 3 recipes survive, the server regenerates once with the dropped names excluded. If still none: 502

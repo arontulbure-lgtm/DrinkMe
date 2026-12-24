@@ -243,6 +243,9 @@ export interface SmartBarItem {
   name: string;
   quantity: string;
   unit: string;
+  // Only on items added from a scan: the confirmed category and label ABV (absent when the label had none).
+  category?: AiCategory;
+  abv?: number;
 }
 
 // Worked out by the server on each read. actorName is "Someone" when the actor's name is hidden or gone.

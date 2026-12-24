@@ -16,8 +16,8 @@ import { createBarcodeLookup, isValidEan } from './ai/openFoodFacts.js';
 import { createPhotoStore } from './ai/photoStore.js';
 import { removeImageMetadata } from './imageMetadata.js';
 import { AiProviderError, resolveAiProviderName } from './ai/provider.js';
-import { generateRecipeBatch, recipeId as recipeIdFor } from './ai/recipeEngine.js';
-import { checkRecipe, knownItemFor } from './ai/recipeSafety.js';
+import { BATCH_SIZE as AI_RECIPE_BATCH_SIZE, generateRecipeBatch, recipeId as recipeIdFor } from './ai/recipeEngine.js';
+import { checkRecipe, knownItemFor, knownItemForBarItem } from './ai/recipeSafety.js';
 import { normalizeRecipe, validateScanResult } from './ai/schemas.js';
 import { SCAN_CATEGORIES } from './ai/taxonomy.js';
 
@@ -4440,12 +4440,18 @@ app.get('/api/smart-bar', requireAuth, (req, res) => {
 app.post('/api/smart-bar', requireAuth, (req, res) => {
   const userId    = req.userId;
   const bar       = ensureSmartBar(userId);
-  const { name, quantity, unit } = req.body || {};
+  const { name, quantity, unit, category, abv } = req.body || {};
   const hasValidTypes =
     typeof name === 'string' &&
     (typeof quantity === 'string' || typeof quantity === 'number') &&
     (unit === undefined || typeof unit === 'string');
   if (!hasValidTypes) return res.status(400).json({ error: 'Invalid name, quantity or unit' });
+  // Optional, from a confirmed scan: the category and label ABV, so recipes count the real strength. An ABV only
+  // comes with a category.
+  const validAbv = abv === undefined || abv === null || (typeof abv === 'number' && Number.isFinite(abv) && abv >= 0 && abv <= 100);
+  if ((category !== undefined && !AI_SCAN_CATEGORIES.has(category)) || !validAbv || (category === undefined && abv !== undefined)) {
+    return res.status(400).json({ error: 'Invalid category or abv' });
+  }
   const cleanName     = sanitizeText(name, SMART_BAR_NAME_MAX_LENGTH);
   const cleanQuantity = sanitizeText(String(quantity), SMART_BAR_QUANTITY_MAX_LENGTH);
   const cleanUnit     = unit === undefined ? 'bottle' : sanitizeText(unit, SMART_BAR_UNIT_MAX_LENGTH);
@@ -4462,6 +4468,8 @@ app.post('/api/smart-bar', requireAuth, (req, res) => {
     name:     cleanName,
     quantity: cleanQuantity,
     unit:     cleanUnit,
+    ...(category !== undefined ? { category } : {}),
+    ...(typeof abv === 'number' ? { abv } : {}),
   };
   bar.push(newItem);
   if (!saveDbOrRespond(res)) {
@@ -5271,12 +5279,14 @@ app.post('/api/ai/recipes', requireAuth, requireAiProvider, requireAiNotice, one
     scannedAliases = scan.aliases;
     knownItems = scan.known ? [scan.known] : [];
   } else {
-    inputs = ensureSmartBar(req.userId)
-      .map((barItem) => sanitizeText(typeof barItem?.name === 'string' ? barItem.name : '', AI_SCAN_NAME_MAX_LENGTH))
-      .filter(Boolean)
-      .slice(0, AI_SMART_BAR_MAX_INPUTS)
-      .map((name) => ({ name }));
+    const barItems = ensureSmartBar(req.userId)
+      .map((barItem) => ({ ...barItem, name: sanitizeText(typeof barItem?.name === 'string' ? barItem.name : '', AI_SCAN_NAME_MAX_LENGTH) }))
+      .filter((barItem) => barItem.name)
+      .slice(0, AI_SMART_BAR_MAX_INPUTS);
+    inputs = barItems.map(({ name }) => ({ name }));
     if (inputs.length === 0) return res.status(400).json({ error: 'Your Smart Bar is empty', code: 'smart_bar_empty' });
+    // Items added from a scan keep their category/ABV; their real strength overrides the model's numbers.
+    knownItems = barItems.map(knownItemForBarItem).filter(Boolean);
   }
   const dailyEvent = takeAiDailyUnit(req, res, 'ai_recipes');
   if (!dailyEvent) return;
@@ -5287,7 +5297,8 @@ app.post('/api/ai/recipes', requireAuth, requireAiProvider, requireAiNotice, one
   if (stream === true) {
     res.status(200).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
-    writeLine({ type: 'start', schemaVersion: AI_SCHEMA_VERSION, expected: 4 });
+    // expected is the most a batch delivers; a dropped slot can leave fewer (done.count is the real number).
+    writeLine({ type: 'start', schemaVersion: AI_SCHEMA_VERSION, expected: AI_RECIPE_BATCH_SIZE });
   }
   try {
     const batch = await generateRecipeBatch({

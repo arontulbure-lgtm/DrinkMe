@@ -108,6 +108,7 @@ export type RecipeStreamHandle = { cancel: () => void; done: Promise<{ exhausted
  */
 export function streamRecipes(
   request: RecipeRequest, language: string, newSession: boolean, onRecipe: (recipe: AiRecipe) => void,
+  onStart?: (expected: number) => void,
 ): RecipeStreamHandle {
   const xhr = new XMLHttpRequest();
   let consumed = 0;
@@ -123,9 +124,11 @@ export function streamRecipes(
         consumed = newline + 1;
         newline = text.indexOf('\n', consumed);
         if (!line) continue;
-        let event: { type?: string; recipe?: AiRecipe; exhausted?: boolean; count?: number; code?: string; error?: string };
+        let event: { type?: string; recipe?: AiRecipe; exhausted?: boolean; count?: number; expected?: number; code?: string; error?: string };
         try { event = JSON.parse(line); } catch { continue; }
-        if (event.type === 'recipe' && event.recipe) onRecipe(normalizeRecipe(event.recipe));
+        // start.expected is the most this batch can deliver (the server's batch size).
+        if (event.type === 'start') { if (typeof event.expected === 'number' && event.expected > 0) onStart?.(event.expected); }
+        else if (event.type === 'recipe' && event.recipe) onRecipe(normalizeRecipe(event.recipe));
         else if (event.type === 'done') { finished = true; resolve({ exhausted: event.exhausted === true, count: event.count ?? 0 }); }
         else if (event.type === 'error') fail(new ApiError(event.error ?? 'AI error', 503, event.code));
       }

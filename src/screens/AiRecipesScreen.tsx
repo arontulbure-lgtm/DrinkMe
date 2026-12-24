@@ -30,6 +30,8 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
   const streamRef = useRef<RecipeStreamHandle | null>(null);
   // Recipes of the batch being generated right now.
   const [currentCount, setCurrentCount] = useState(0);
+  // The most this batch can deliver, from the server's start line; a dropped slot can leave fewer.
+  const [expectedTotal, setExpectedTotal] = useState(EXPECTED_PER_BATCH);
   const savedQuery = useSavedRecipes();
   const toggleSaved = useToggleSavedRecipe();
   const savedIds = useMemo(() => new Set((savedQuery.data ?? []).map((r) => r.id)), [savedQuery.data]);
@@ -38,6 +40,7 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
     setIsLoading(true);
     setErrorKey(null);
     setCurrentCount(0);
+    setExpectedTotal(EXPECTED_PER_BATCH);
     // A new batch starts as an empty group that fills while recipes arrive.
     setBatches((previous) => (newSession ? [[]] : [...previous, []]));
   };
@@ -51,7 +54,7 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
         next[next.length - 1] = [...next[next.length - 1], recipe];
         return next;
       });
-    });
+    }, (expected) => { if (isMounted.current) setExpectedTotal(expected); });
     streamRef.current = handle;
     // Only the latest stream may touch state: under StrictMode the first (cancelled) stream settles while the
     // second one is already running.
@@ -138,7 +141,7 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
 
         {isLoading && (
           <View style={styles.loading} accessibilityLiveRegion="polite">
-            {Array.from({ length: Math.max(0, EXPECTED_PER_BATCH - currentCount) }, (_, i) => (
+            {Array.from({ length: Math.max(0, expectedTotal - currentCount) }, (_, i) => (
               <View key={i} style={styles.placeholder} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <View style={styles.placeholderLine} />
                 <View style={[styles.placeholderLine, { width: '60%' }]} />
@@ -147,7 +150,7 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
             <View style={styles.progressRow}>
               <ActivityIndicator color="#8B5FBF" />
               <Text style={styles.loadingTitle}>
-                {currentCount === 0 ? t('ai.recipes.generating') : t('ai.recipes.progress', { count: String(currentCount), total: String(EXPECTED_PER_BATCH) })}
+                {currentCount === 0 ? t('ai.recipes.generating') : t('ai.recipes.progress', { count: String(currentCount), total: String(expectedTotal) })}
               </Text>
             </View>
             <Text style={styles.muted}>{t('ai.recipes.generatingHint')}</Text>
