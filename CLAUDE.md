@@ -61,3 +61,10 @@ Use the `ui-ux-pro-max` skill only for the upcoming website and the store screen
 - Code graph refresh: `npm run graph:update` (local, no LLM; output in `graphify-out/`).
 - Backend tests: `cd server` then `npm test` (node:test, no extra dependency). Over 1165 tests taking about 14 minutes; they use port 5055, so only one run at a time. A new route must also be listed in `server/test/helpers/routes.js` (`ROUTE_MANIFEST`), or `route-coverage.test.js` fails.
 - The client has no test framework yet: the test-engineer proposes one before adding it.
+
+Use only the Dev Team Lead pipeline here; don't use GSD, GStack or Agent Skills workflows.
+
+## Skill routing
+- The Dev Team Lead pipeline rule above is unchanged: use only that pipeline here. No GSD, GStack, Mattpocock or Agent Skills workflows (agent-skills and mattpocock-skills stay disabled in this project).
+- Efficiency: query Graphify (`graphify-out/GRAPH_REPORT.md`, `graphify explain|path`) and claude-mem before reading many files; read only what they point to. Targeted reads (line ranges, grep). Long command output goes through RTK; never paste full logs. No subagents unless asked.
+- Use `caveman` mode for long working sessions to cut output tokens.
