@@ -54,7 +54,8 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
         next[next.length - 1] = [...next[next.length - 1], recipe];
         return next;
       });
-    }, (expected) => { if (isMounted.current) setExpectedTotal(expected); });
+    // XHR events arrive asynchronously, so streamRef.current is already set below when onStart runs.
+    }, (expected) => { if (isMounted.current && streamRef.current === handle) setExpectedTotal(expected); });
     streamRef.current = handle;
     // Only the latest stream may touch state: under StrictMode the first (cancelled) stream settles while the
     // second one is already running.

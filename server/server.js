@@ -5283,7 +5283,8 @@ app.post('/api/ai/recipes', requireAuth, requireAiProvider, requireAiNotice, one
       .map((barItem) => ({ ...barItem, name: sanitizeText(typeof barItem?.name === 'string' ? barItem.name : '', AI_SCAN_NAME_MAX_LENGTH) }))
       .filter((barItem) => barItem.name)
       .slice(0, AI_SMART_BAR_MAX_INPUTS);
-    inputs = barItems.map(({ name }) => ({ name }));
+    // The scan's category goes to the model too (optional in v1), so a beer is not described as a spirit.
+    inputs = barItems.map(({ name, category }) => (AI_SCAN_CATEGORIES.has(category) ? { name, category } : { name }));
     if (inputs.length === 0) return res.status(400).json({ error: 'Your Smart Bar is empty', code: 'smart_bar_empty' });
     // Items added from a scan keep their category/ABV; their real strength overrides the model's numbers.
     knownItems = barItems.map(knownItemForBarItem).filter(Boolean);

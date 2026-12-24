@@ -145,14 +145,15 @@ export const knownItemFor = ({ names, category, abv }) => {
     category,
     // The label's ABV when known, else the category default (a spirit without a readable ABV counts as 40 %).
     abv: alcoholic ? (typeof abv === 'number' ? abv : (DEFAULT_ABV[category] ?? 40)) : 0,
-    // A confirmed alcohol-free item overrides brand guesses ("Ursus" counts as beer by default): only for a
-    // non-alcoholic category, or an alcoholic one whose name says it is alcohol-free ("0.0", "fara alcool").
-    // An alcoholic category can never be talked down to 0 by an edited ABV alone.
-    zeroIsCertain: !alcoholic && (!ALCOHOLIC_CATEGORIES.has(category) || ALCOHOL_FREE_NAME.test(foldText(kept.join(' ')))),
+    // A confirmed alcohol-free item overrides brand guesses only when its name says so ("0.0", "0%", "fara alcool"),
+    // or when it is a non-alcoholic category AND no name has an alcohol word. A category chip alone ("Smirnoff" as
+    // juice) never zeroes an alcoholic name, and an alcoholic category is never talked down to 0 by an edited ABV.
+    zeroIsCertain: !alcoholic && (ALCOHOL_FREE_NAME.test(foldText(kept.join(' ')))
+      || (!ALCOHOLIC_CATEGORIES.has(category) && kept.every((name) => abvFloor(name) === 0))),
   };
 };
 
-const ALCOHOL_FREE_NAME = /(?:\b0[.,]0\b|alcohol[\s-]*free|non[\s-]*alcoholic|fara alcool|zero alcohol|alkoholfrei|sin alcohol|sans alcool)/;
+const ALCOHOL_FREE_NAME = /(?:\b0[.,]0\b|\b0\s?%|alcohol[\s-]*free|non[\s-]*alcoholic|fara alcool|zero alcohol|alkoholfrei|sin alcohol|sans alcool)/;
 
 /**
  * The known item for a Smart Bar entry. An entry added from a scan carries the confirmed category (and ABV when the
@@ -162,16 +163,40 @@ const ALCOHOL_FREE_NAME = /(?:\b0[.,]0\b|alcohol[\s-]*free|non[\s-]*alcoholic|fa
 export const knownItemForBarItem = (item) => {
   const name = typeof item?.name === 'string' ? item.name : '';
   if (!name) return null;
-  if (SCAN_CATEGORIES.includes(item.category)) {
+  const floor = abvFloor(name);
+  // A non-alcoholic category on an alcoholic name (a wrong chip or misread) falls back to the name floor.
+  const categoryFits = ALCOHOLIC_CATEGORIES.has(item.category) || floor === 0 || ALCOHOL_FREE_NAME.test(foldText(name));
+  if (SCAN_CATEGORIES.includes(item.category) && categoryFits) {
     return knownItemFor({ names: [name], category: item.category, abv: typeof item.abv === 'number' ? item.abv : null });
   }
-  const floor = abvFloor(name);
   return floor > 0 ? { names: [name], category: null, abv: floor, zeroIsCertain: false } : null;
 };
 
 const matchesKnown = (ingredientName, known) => known.names.some((name) => (
   isAllowedIngredient(ingredientName, [name]) || isAllowedIngredient(name, [ingredientName])
 ));
+
+// How closely an ingredient names a known item: -1 no match, Infinity the same key words, else the shared key words.
+const matchScore = (ingredientName, known) => {
+  if (!matchesKnown(ingredientName, known)) return -1;
+  const words = new Set(keyWords(ingredientName));
+  return Math.max(...known.names.map((name) => {
+    const other = new Set(keyWords(name));
+    const shared = [...words].filter((w) => other.has(w)).length;
+    return shared === words.size && shared === other.size ? Infinity : shared;
+  }));
+};
+
+/** The most specific known item for an ingredient ("orange liqueur" is the liqueur, not the bar's "orange"). */
+const bestKnown = (ingredientName, knownItems) => {
+  let best = null;
+  let bestScore = -1;
+  for (const known of knownItems) {
+    const score = matchScore(ingredientName, known);
+    if (score > bestScore) { best = known; bestScore = score; }
+  }
+  return best;
+};
 
 /**
  * Sets the ABV of every ingredient that is a known item (the scanned bottle, a Smart Bar item) to the item's real
@@ -183,11 +208,12 @@ const applyKnownItems = (recipe, knownItems) => {
   if (!knownItems?.length) return recipe;
   let changed = false;
   const ingredients = recipe.ingredients.map((ingredient) => {
-    const known = knownItems.find((k) => matchesKnown(ingredient.name, k));
+    const known = bestKnown(ingredient.name, knownItems);
     if (!known) return ingredient;
     let abv = ingredient.abv;
     if (known.abv > 0 && !ALCOHOL_FREE_NAME.test(foldText(ingredient.name))) abv = Math.max(known.abv, abvFloor(ingredient.name));
-    else if (known.zeroIsCertain) abv = 0;
+    // Zero only an ingredient with no alcohol word, or one standing for an item whose own name says alcohol-free.
+    else if (known.zeroIsCertain && (abvFloor(ingredient.name) === 0 || ALCOHOL_FREE_NAME.test(foldText(known.names.join(' '))))) abv = 0;
     if (abv === ingredient.abv) return ingredient;
     changed = true;
     return { ...ingredient, abv };
