@@ -88,7 +88,7 @@ const SYNONYMS = [
   [/\b(?:soda water|club soda|sparkling water|apa minerala|apa carbogazoasa|sifon)\b/g, 'soda'],
 ];
 const collapse = (folded) => SYNONYMS.reduce((text, [re, to]) => text.replace(re, to), folded);
-const keyWords = (name) => collapse(foldText(name)).split(' ').filter((w) => w && !FILLER.has(w)).map(stem);
+export const keyWords = (name) => collapse(foldText(name)).split(' ').filter((w) => w && !FILLER.has(w)).map(stem);
 
 // Words that name a different product when added to an allowed name: "orange" does not cover "orange liqueur",
 // "water" does not cover "soda water".
@@ -98,7 +98,7 @@ const PRODUCT_NOUNS = new Set([
   'vermouth', 'vermut', 'puree', 'piure', 'jam', 'gem', 'nectar', 'lemonade', 'limonada', 'cola', 'energy', 'tea', 'ceai',
   'coffee', 'cafea', 'spirit', 'schnapps', 'brandy', 'egg', 'ou', 'honey', 'miere', 'salt', 'sare', 'pepper', 'piper',
 ]);
-const PRODUCT_STEMS = new Set([...PRODUCT_NOUNS].map(stem));
+export const PRODUCT_STEMS = new Set([...PRODUCT_NOUNS].map(stem));
 
 // Basics the model names in other words: "sugar" covers "simple syrup".
 const BASIC_ALIASES = {

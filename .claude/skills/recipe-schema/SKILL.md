@@ -48,7 +48,7 @@ description: The JSON schema of an AI-generated DrinkMe recipe (v1) and the safe
 | S9 | Schema invalid (any field); a missing ingredient ABV; an alcoholic ingredient not in ml; the model says alcoholic but no ingredient carries alcohol; an alcoholic recipe named or tagged mocktail / virgin / alcohol-free | drop |
 | S10 | Smart Bar mode: an ingredient or garnish not in the user's Smart Bar or basics | drop |
 | S11 | Scan mode: the scanned item is not an ingredient | drop |
-| S12 | Same normalised name already shown in this generation session | drop |
+| S12 | Same normalised name already shown in this generation session, or a near-duplicate of a recipe shown in the session or earlier in the batch (`server/ai/similarity.js`: main-ingredient Jaccard ≥ 0.8 AND (name-token Jaccard ≥ 0.5 OR same method + glass); basics, optional items and garnish ignored) | drop, regenerate the slot (one retry) |
 | S13 | Under-18 or `mocktailsOnly`: any alcoholic recipe | drop |
 
 If fewer than 3 recipes survive, the server regenerates once with the dropped names excluded. If still none: 502
