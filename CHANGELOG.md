@@ -23,7 +23,7 @@ Second release candidate: fixes from the rc1 Android end-to-end run and the AI t
 - npm audit: server 2 critical → 0 (6 moderate left in firebase-admin dependencies); client 18 → 9, 0 critical.
 
 ### Scan accuracy
-held-out v1: 76.3% → {{V1}}; blind v2: {{V2}} (see docs/ai/EVAL_REPORT.md)
+held-out v1: 76.3% → 86.0 % (80/93, no longer blind); blind v2: 90.0 % (90/100; target 85 %) (see docs/ai/EVAL_REPORT.md)
 
 ### Known behaviour
 - A plain "URSUS Cooler" scanned with the soda chip counts as beer unless its name says 0 %, 0.0 or fără alcool.

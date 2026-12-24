@@ -116,3 +116,25 @@ def test_single_recipe_request_with_style_hint(client_factory, fake):
     assert "Kind of drink wanted: a long refreshing highball." in user
     with client_factory() as c:
         assert c.post("/v1/recipes", json=req(styleHint="x" * 121)).status_code == 422
+
+
+def test_tiny_model_abv_does_not_make_a_mocktail_alcoholic(client_factory, fake):
+    # rc2 e2e M1: juice given 0.3 % by the model showed "Contains alcohol ~0.1 %". Up to 0.5 % is non-alcoholic.
+    tiny = {**MOCK, "name": "Peach Citrus Sip",
+            "ingredients": [{"name": "Cappy Pulpy Piersici", "amount": 100, "unit": "ml", "abv": 0.3},
+                            {"name": "orange juice", "amount": 60, "unit": "ml", "abv": 0.5},
+                            {"name": "soda water", "amount": 40, "unit": "ml", "abv": 0}]}
+    fake.replies.append({"recipes": [tiny]})
+    with client_factory() as c:
+        data = c.post("/v1/recipes", json=req(mocktailsOnly=True)).json()
+    assert len(data["recipes"]) == 1 and data["dropped"] == 0
+    recipe = data["recipes"][0]
+    assert recipe["isAlcoholic"] is False and recipe["estimatedAbv"] == 0 and recipe["standardDrinks"] == 0
+    assert all(i["abv"] == 0 for i in recipe["ingredients"])
+
+
+def test_a_dash_of_bitters_still_makes_a_recipe_alcoholic():
+    from app.pipeline import normalise_recipe
+    dash = {**MOCK, "ingredients": [{"name": "Angostura bitters", "amount": 1, "unit": "ml", "abv": 44},
+                                    {"name": "soda water", "amount": 150, "unit": "ml", "abv": 0}]}
+    assert normalise_recipe(dash, "en").isAlcoholic is True

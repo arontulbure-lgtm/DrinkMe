@@ -7,7 +7,7 @@ Verdict unchanged: technical GO for the release candidate; public launch waits f
 **Done in rc2**
 - rc1 known issues 3, 5, 6, 7 and 9 fixed: Explore follows the category chip with one Discover heading; Create Post asks before discarding; "Non-alcoholic" pill on post cards; near-duplicate recipes filtered across batches; 16 React Compiler lint warnings → 0.
 - rc1 known issue 2 (trace ABV): a trace ABV below 3 % on an ingredient with no alcohol word, from a known non-alcoholic item, counts as 0; anything else fails closed (stays alcoholic).
-- rc1 known issue 8 (scan accuracy): Romanian/regional brand list (85 brands) with a conservative matcher. Accuracy: held-out v1: 76.3% → {{V1}}; blind v2: {{V2}} (see docs/ai/EVAL_REPORT.md).
+- rc1 known issue 8 (scan accuracy): Romanian/regional brand list (85 brands) with a conservative matcher. Accuracy: held-out v1: 76.3% → 86.0 % (80/93, no longer blind); blind v2: 90.0 % (90/100; target 85 %) (see docs/ai/EVAL_REPORT.md).
 - Smart Bar items keep the scan category and ABV; known-item ABV floors include Romanian alcoholic brands.
 - firebase 13.5.1; npm audit: server 0 critical (6 moderate left in firebase-admin dependencies), client 9 left, 0 critical.
 - Client unit tests (`npm run test:client`).

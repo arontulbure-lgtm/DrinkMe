@@ -17,7 +17,7 @@ from .schemas import (
     ModelRecipe, ModelRecipes, ModelScan, Recipe, RecipeRequest, RecipeResponse, RecipeTimings, ScanItem, ScanRequest,
     ScanResult, ScanTimings,
 )
-from .taxonomy import CATEGORIES, DEFAULT_ABV, flags_for, is_alcoholic
+from .taxonomy import CATEGORIES, DEFAULT_ABV, NON_ALCOHOLIC_MAX_ABV, flags_for, is_alcoholic
 
 log = logging.getLogger("ai-service.pipeline")
 
@@ -46,6 +46,84 @@ def _num(value: Any, lo: float, hi: float) -> float | None:
 
 
 # ── Scan ─────────────────────────────────────────────────────────────────────
+def _read_on_label(parsed: ModelScan, ocr_lines: list[str]) -> bool:
+    """True when the brand or product the model gave is also in the OCR text (3+ letters, accents and case folded)."""
+    label = _fold(" ".join(ocr_lines)).replace(" ", "")
+    for value in (parsed.brand, parsed.product):
+        word = _fold(_clean(value, 120) or "").replace(" ", "")
+        if len(word) >= 3 and word in label:
+            return True
+    return False
+
+
+# Milk and cream words (ingredient-taxonomy dairy_cream, en + ro + common pack languages), accents folded.
+_DAIRY_WORDS = re.compile(r"(lapte|milk|milch|lait|latte|smantana|frisca|cream|sahne|creme|iaurt|yog|kefir|chefir|"
+                          r"\bsana\b)")
+
+
+VOLUME_MIN_ML, VOLUME_MAX_ML = 20, 3000
+# A number with no unit after it (a price such as "10.5" or "105", a weight, a count); "0,5 | L" split over two OCR
+# lines is not bare.
+_BARE_NUMBER_RE = re.compile(r"(?<![\d.,])(\d{1,4}(?:[.,]\d{1,3})?)(?![\d.,])(?!\s*\|?\s*(?:ml|cl|l|ltr|litre|liter)\b)(?!\s*%)",
+                             re.IGNORECASE)
+
+
+def plausible_volume(model_ml: Any, ocr_lines: list[str]) -> float | None:
+    """Volume in ml: a number with ml/cl/l in the OCR text wins; the model's number is kept only when it is in
+    20-3000 ml and is not a unitless OCR number, as is or scaled (a shelf price "10.5" read as 1050 ml)."""
+    ocr_ml = imaging.volume_from_text(ocr_lines)
+    if ocr_ml is not None and VOLUME_MIN_ML <= ocr_ml <= VOLUME_MAX_ML:
+        return ocr_ml
+    value = _num(model_ml, VOLUME_MIN_ML, VOLUME_MAX_ML)
+    if value is None:
+        return None
+    for m in _BARE_NUMBER_RE.finditer(" | ".join(ocr_lines)):
+        bare = float(m.group(1).replace(",", "."))
+        # Equal too: a bare "105" next to a model 105 ml is the price; with the unit OCR would have read it above.
+        if bare > 0 and any(abs(value - bare * f) < 0.5 for f in (1, 10, 100, 1000)):
+            return None
+    return round(value)
+
+
+# Fruits and flavours the model may invent in the style. A style that names one the label does not show is dropped.
+_FLAVOURS: tuple[tuple[str, ...], ...] = (
+    ("apple", "mar", "mere"), ("peach", "piersic"), ("orange", "portocal"), ("lemon", "lamai"), ("lime",),
+    ("cherr", "cires", "visin"), ("strawberr", "capsun"), ("raspberr", "zmeur"), ("grape", "strugur"),
+    ("pear", "pere", "para"), ("pineapple", "ananas"), ("mango",), ("banana",), ("cranberr", "merisor"),
+    ("blueberr", "afin"), ("watermelon", "pepene"), ("apricot", "caise"), ("plum", "prune"), ("grapefruit",),
+    ("pomegranate", "rodie"), ("passion", "fructul pasiunii"), ("coconut", "cocos"), ("mint", "menta"),
+    ("ginger", "ghimbir"), ("vanilla", "vanili"), ("elderflower", "soc"), ("multifruct", "multifruit", "multivitamin"),
+)
+_NOT_A_FLAVOUR = re.compile(r"\b(?:lemonad|limonad)\w*")
+
+
+def _flavour_hits(text: str) -> list[tuple[str, ...]]:
+    words = _NOT_A_FLAVOUR.sub(" ", text)
+    hits = []
+    for group in _FLAVOURS:
+        for stem in group:
+            # Short stems ("mar", "lim", "soc") only as whole words; longer ones also as word starts ("piersici").
+            pattern = rf"\b{re.escape(stem)}\b" if len(stem) <= 4 else rf"\b{re.escape(stem)}"
+            if re.search(pattern, words):
+                hits.append(group)
+                break
+    return hits
+
+
+def label_style(style: Any, label_texts: list[str]) -> str | None:
+    """The style shown to the user. A bare category code is not a style, and a fruit or flavour that is not on the
+    label (OCR text, brand, product) is made up: then null rather than "apple juice" on a peach juice."""
+    text = _clean(style, 80)
+    if text is None or text.lower() in CATEGORIES:
+        return None
+    label = _fold(" ".join(label_texts))
+    for group in _flavour_hits(_fold(text)):
+        # OCR often drops a first letter ("ortocale"), so the stem without it also counts.
+        if not any(stem in label or (len(stem) >= 5 and stem[1:] in label) for stem in group):
+            return None
+    return text
+
+
 def build_scan_result(raw: dict[str, Any], ocr_lines: list[str], settings: Settings, model: str,
                       timings: ScanTimings) -> ScanResult:
     try:
@@ -57,11 +135,19 @@ def build_scan_result(raw: dict[str, Any], ocr_lines: list[str], settings: Setti
         return ScanResult(status=status, item=item, suggestBarcode=suggest, model=model, timings=timings)
 
     confidence = max(0.0, min(1.0, parsed.confidence))
-    if not parsed.readable and not parsed.isDrinkIngredient:
+    # The 4B model often calls a sharp non-drink photo "unreadable". When the brand or product it read is also in the
+    # OCR text, the label was readable: that is a non-drink, not a blurry photo (which gives no OCR text).
+    if not parsed.readable and not parsed.isDrinkIngredient and not _read_on_label(parsed, ocr_lines):
         return result("unclear", None, True)
-    if not parsed.isDrinkIngredient:
-        return result("not_ingredient", None, False)
     category = parsed.category if parsed.category in CATEGORIES else None
+    # The 4B model sometimes names dairy_cream for a milk carton and still says "not a drink ingredient". The prompt
+    # defines milk and cream as drink ingredients, so a readable, confident dairy answer wins, but only when a dairy
+    # word is on the label (an olive-oil bottle also came back as dairy_cream + not an ingredient).
+    dairy = (category == "dairy_cream" and parsed.readable and confidence >= settings.scan_min_confidence
+             and _DAIRY_WORDS.search(_fold(" ".join([*ocr_lines, parsed.brand or "", parsed.product or "",
+                                                     parsed.style or ""]))) is not None)
+    if not parsed.isDrinkIngredient and not dairy:
+        return result("not_ingredient", None, False)
     if parsed.isPlainWater and category in (None, "water"):
         category = "water"
     if category is None:
@@ -71,14 +157,13 @@ def build_scan_result(raw: dict[str, Any], ocr_lines: list[str], settings: Setti
     if ocr_abv is not None and (abv is None or abs(abv - ocr_abv) > 1.5):
         abv = ocr_abv  # the printed number wins over the model's reading
     brand, category = brands.resolve(_clean(parsed.brand, 80), _clean(parsed.product, 120), ocr_lines, category, abv)
-    volume = _num(parsed.volumeMl, 1, 10_000) or imaging.volume_from_text(ocr_lines)
+    volume = plausible_volume(parsed.volumeMl, ocr_lines)
 
     item = ScanItem(
         category=category,
         brand=brand,
         product=_clean(parsed.product, 120),
-        # A bare category code ("soda_mixer") is not a style a user should see.
-        style=None if (parsed.style or "").strip().lower() in CATEGORIES else _clean(parsed.style, 80),
+        style=label_style(parsed.style, [*ocr_lines, parsed.brand or "", parsed.product or ""]),
         abv=abv,
         volumeMl=volume,
         isAlcoholic=is_alcoholic(category, abv),
@@ -206,6 +291,8 @@ def normalise_recipe(raw: dict[str, Any], language: str) -> Recipe | None:
             return None
         abv = _num(ing.get("abv"), 0, 100) or 0.0
         abv = max(abv, abv_floor(name))
+        if abv <= NON_ALCOHOLIC_MAX_ABV:
+            abv = 0.0  # taxonomy rule 1: up to 0.5 % counts as non-alcoholic (a juice the model gave 0.1 %, a 0.0 beer)
         ingredients.append({"name": name, "amount": round(amount, 1), "unit": unit, "abv": abv,
                             "optional": bool(ing.get("optional", False))})
     estimated_abv, standard_drinks = compute_strength(ingredients)
@@ -222,7 +309,7 @@ def normalise_recipe(raw: dict[str, Any], language: str) -> Recipe | None:
             method=raw.get("method"),
             estimatedAbv=estimated_abv,
             standardDrinks=standard_drinks,
-            isAlcoholic=standard_drinks > 0,
+            isAlcoholic=any(ing["abv"] > NON_ALCOHOLIC_MAX_ABV for ing in ingredients),
             tags=tags,
             language=language,
         )
