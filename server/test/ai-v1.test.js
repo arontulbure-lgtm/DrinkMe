@@ -69,7 +69,9 @@ const CUKE = R('Cucumber Tonic', [ml('tonic water', 150), { name: 'cucumber', am
 const TOO_STRONG = R('Double Trouble', [ml('gin', 90, 40), ml('tonic water', 60)]);
 const FLAMING = R('Fire Tonic', [ml('gin', 30, 40), ml('tonic water', 100)], { steps: ['Flame the cucumber.'] });
 const OFF_BAR = R('Elder Spritz', [ml('gin', 30, 40), ml('elderflower liqueur', 15, 20), ml('tonic water', 100)]);
-const THIRD = R('Sapphire Long Drink', [ml('gin', 25, 40), ml('tonic', 140)]);
+// Stirred, not built: with GIN_TONIC's ingredients, glass and method it would be a near-duplicate (similarity.js).
+const THIRD = R('Sapphire Long Drink', [ml('gin', 25, 40), ml('tonic', 140)], { method: 'stir' });
+const GIN_TONIC_AGAIN = R('Gin Tonic Garden', [ml('Bombay Sapphire Gin', 30, 40), ml('tonic', 130)]);
 const SECOND = R('Cucumber Gin Cooler', [ml('gin', 30, 40), ml('tonic', 100), { name: 'cucumber', amount: 2, unit: 'piece', abv: 0 }]);
 
 // ── ai-service stub ──────────────────────────────────────────────────────────
@@ -324,6 +326,20 @@ describe('POST /api/ai/recipes', () => {
     assert.equal(lines[0].type, 'start');
     assert.deepEqual(lines.filter((l) => l.type === 'recipe').map((l) => l.recipe.name).sort(), ['Cucumber Gin Cooler', 'Cucumber Tonic', 'Garden G&T', 'Sapphire Long Drink']);
     assert.deepEqual(lines.at(-1), { type: 'done', exhausted: false, count: 4 });
+  });
+
+  test('stream: a near-duplicate is dropped and its slot regenerated; the stream still delivers 4', async () => {
+    stub.recipeHandler = pools({ regular: [GIN_TONIC, GIN_TONIC_AGAIN, SECOND, THIRD], mocktail: [CUKE] });
+    const res = await fetch(`${server.baseUrl}/api/ai/recipes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token(ADULT)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'smart_bar', newSession: true, stream: true }),
+    });
+    const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(lines.filter((l) => l.type === 'recipe').map((l) => l.recipe.name).sort(), ['Cucumber Gin Cooler', 'Cucumber Tonic', 'Garden G&T', 'Sapphire Long Drink']);
+    assert.deepEqual(lines.at(-1), { type: 'done', exhausted: false, count: 4 });
+    assert.equal(recipeCalls().length, 5, '4 slots + 1 regenerated');
+    assert.ok(recipeCalls().at(-2).body.excludeNames.includes('Gin Tonic Garden'), 'the dropped name is excluded on the retry');
   });
 
   test('stream: an error after the start arrives as an error line', async () => {

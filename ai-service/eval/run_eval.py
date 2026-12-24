@@ -155,9 +155,14 @@ def summarise_scan(results: list[dict]) -> dict:
         "brandAccuracy": pct(sum(r["brandOk"] for r in rec), len(rec)),
         "productAccuracy": pct(sum(r["productOk"] for r in rec), len(rec)),
         "barcodeFallbackRate": pct(sum(bool(r.get("suggestBarcode")) for r in rec), len(rec)),
-        "negativesRefused": pct(sum(r["correct"] for r in neg), len(neg)),
-        "blurryFlagged": pct(sum(r["correct"] for r in blur), len(blur)),
-        "waterRecognised": pct(sum(r["correct"] for r in water), len(water)),
+        "negativesRefused": pct(sum(r.get("correct", False) for r in neg), len(neg)),
+        # "Refused" counts unclear too; the app shows a different message for each, so report them apart.
+        "negativesNotIngredient": pct(sum(r.get("status") == "not_ingredient" for r in neg), len(neg)),
+        "negativesUnclear": pct(sum(r.get("status") == "unclear" for r in neg), len(neg)),
+        "blurryUnclear": pct(sum(r.get("status") == "unclear" for r in blur), len(blur)),
+        "blurryNotIngredient": pct(sum(r.get("status") == "not_ingredient" for r in blur), len(blur)),
+        "blurryFlagged": pct(sum(r.get("correct", False) for r in blur), len(blur)),
+        "waterRecognised": pct(sum(r.get("correct", False) for r in water), len(water)),
         "latencyMs": {"p50": q(0.5), "p95": q(0.95), "max": warm_ms[-1] if warm_ms else None},
     }
 

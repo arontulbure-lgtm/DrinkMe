@@ -134,7 +134,8 @@ export default function AiScannerFlow({ status, navigation }: Props) {
   }, [locale, result, showResult]);
 
   const addToBar = useMutation({
-    mutationFn: (body: { name: string; quantity: string; unit: string }) =>
+    // category/abv: the confirmed scan, so Smart Bar recipes count the bottle's real strength (a beer stays a beer).
+    mutationFn: (body: { name: string; quantity: string; unit: string; category: AiCategory; abv: number | null }) =>
       apiFetch('/api/smart-bar', { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: (_data, body) => {
       queryClient.invalidateQueries({ queryKey: ['smartBar.inventory'] });
@@ -164,7 +165,7 @@ export default function AiScannerFlow({ status, navigation }: Props) {
     const item = confirmedItem();
     if (!item) return;
     const name = itemDisplayName(item, t(`ai.categories.${item.category}`)).slice(0, 120);
-    addToBar.mutate({ name, quantity: item.volumeMl ? `${item.volumeMl} ml` : '1', unit: 'bottle' });
+    addToBar.mutate({ name, quantity: item.volumeMl ? `${item.volumeMl} ml` : '1', unit: 'bottle', category: item.category, abv: item.abv });
   };
 
   const handleMakeSomething = () => {

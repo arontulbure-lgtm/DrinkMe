@@ -48,7 +48,21 @@ Not installed: Graphify's own Claude Code hook and skill (`graphify install` / `
 
 Installed with `claude plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill --scope project` and `claude plugin install ui-ux-pro-max@ui-ux-pro-max-skill --scope project`, the CLI form of `/plugin marketplace add` and `/plugin install`. It has 7 skills and no hooks, agents or MCP servers. It adds about 1,100 tokens to every session.
 
-Use it only for the website and store screenshots; the app is not restyled (`CLAUDE.md`). Its `design` and `design-system` scripts (logo, icon, background) call outside services (atlascloud, muapi, uberllm, Pexels) when given a key: do not use them.
+Use it only as a reference (website, store screenshots, UX consistency); the app is not restyled (`CLAUDE.md`). Its `design` and `design-system` scripts (logo, icon, background) call outside services (atlascloud, muapi, uberllm, Pexels) when given a key: do not use them.
+
+## Plugins enabled (2026-12-24)
+
+Project plugins in `.claude/settings.json` (`enabledPlugins`). This file is excluded from the release export (`scripts/release-export.mjs`).
+
+| Plugin / tool | Role in this repo |
+|---|---|
+| ui-ux-pro-max | Reference only, for UX consistency. Its scripts that call outside services are never run |
+| agent-skills, mattpocock-skills | Checklists for our agents: tdd, code-review, diagnosing-bugs, security-and-hardening, accessibility, code-simplification. On any conflict, our agents (`.claude/agents/`) and `CLAUDE.md` win |
+| Karpathy guidelines | Always apply (simple, surgical changes) |
+| Graphify | Code graph; refresh with `npm run graph:update` (section above) |
+| RTK | Shorter command output (section above) |
+
+GSD and GStack are not used in this repo; the Dev Team Lead pipeline in `CLAUDE.md` is the only workflow.
 
 ## Measured savings (2026-11-24)
 

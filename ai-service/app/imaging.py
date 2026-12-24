@@ -129,6 +129,6 @@ def volume_from_text(lines: list[str]) -> float | None:
         m = _VOL_RE.search(line)
         if m:
             value = float(m.group(1).replace(",", ".")) * factors[m.group(2).lower()]
-            if 20 <= value <= 5000:
+            if 20 <= value <= 3000:  # a can of 20 ml to a 3 l bottle; larger is a misread
                 return round(value)
     return None

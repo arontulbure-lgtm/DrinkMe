@@ -2,6 +2,16 @@
 
 Updated by the launch run of 2026-11-23 (release candidate `v1.0.0-rc1`). Everything that could be done without you is done: see `docs/LAUNCH_READINESS.md` (go/no-go), `docs/DEVICE_CHECKS.md` and the run log. Items are in the order to do them. Values in angle brackets are placeholders: never paste real keys into tracked files.
 
+## 0. New with rc2 (2026-12-24)
+1. **expo-doctor:** decide on its 11 SDK 58 patch updates (apply all, some, or wait).
+2. **Stale pin lists:** CLAUDE.md files and the skills still list the old SDK 54 pins (reanimated ~4.1.1, worklets 0.5.1, expo-auth-session ~7.0.x, expo-apple-authentication ~8.0.x). `package.json` is on SDK 58 (reanimated 4.7.1, worklets 0.13.0, expo-auth-session ~58.0.19, expo-apple-authentication ~58.0.3). Approve updating the lists.
+3. **firebase 13 on iOS:** device-check sign-in, sign-out and session restore on the iPhone (Android was checked in the e2e run).
+4. Delete the old `.env.before-firebase-*` backups (same as §2.2).
+5. Account **test1**: remove the throwaway test data (posts, Smart Bar items, saved recipes) left by the e2e runs.
+6. Main checkout: review the untracked old notes `agents/`, `codex.memory.md` and `memory.md`; keep, move out of the repo or delete.
+7. Remaining npm audit items: server 6 moderate (firebase-admin dependencies), client 9 (0 critical). Decide whether to wait for upstream fixes.
+8. Global Claude config (`D:\ClaudeCode\config\CLAUDE.md`) still lists agent-skills and mattpocock-skills as off, while this project enables them (`docs/DEV_TOOLS.md`). Update the global list or confirm the project override.
+
 ## 1. iPhone Expo Go test (first; the app is on Expo SDK 58 now)
 1. iPhone: update **Expo Go** in the App Store (58.0.5 or later). Same Wi-Fi as the PC.
 2. Once, PowerShell **as administrator**: `New-NetFirewallRule -DisplayName "DrinkMe dev (Metro + API)" -Direction Inbound -Protocol TCP -LocalPort 5000,8081-8090 -Action Allow -Profile Private`

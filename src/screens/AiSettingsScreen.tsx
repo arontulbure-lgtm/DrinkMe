@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,9 +19,12 @@ export default function AiSettingsScreen({ navigation }: RootStackScreenProps<'A
   const [basics, setBasics] = useState<string[]>([]);
   const [newBasic, setNewBasic] = useState('');
 
-  useEffect(() => {
+  // Take the server's basics each time a new status arrives (adjusted during render, not in an effect).
+  const [syncedData, setSyncedData] = useState<typeof status.data>(undefined);
+  if (status.data !== syncedData) {
+    setSyncedData(status.data);
     if (status.data) setBasics(status.data.settings.basics);
-  }, [status.data]);
+  }
 
   const save = (body: { basics?: string[] | null; photoOptIn?: boolean }) => {
     update.mutate({ ...body, language: locale }, {

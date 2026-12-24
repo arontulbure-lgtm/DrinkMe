@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,14 +32,17 @@ export default function EditProfileScreen({ navigation }: Props) {
     queryFn: () => apiFetch<BaseUser>(`/api/users/${serverUserId}`),
   });
 
-  useEffect(() => {
+  // Fill the form each time a new copy of the profile arrives (adjusted during render, not in an effect).
+  const [syncedProfileData, setSyncedProfileData] = useState<BaseUser | undefined>(undefined);
+  if (profileData !== syncedProfileData) {
+    setSyncedProfileData(profileData);
     if (profileData) {
       setFirstName(profileData.firstName || '');
       setLastName(profileData.lastName || '');
       setCity(profileData.city || '');
       setBio(profileData.bio || '');
     }
-  }, [profileData]);
+  }
 
   const updateMutation = useMutation({
     mutationFn: async () => {

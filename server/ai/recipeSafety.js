@@ -3,7 +3,7 @@
 // (lower case, no accents), so they are written without diacritics.
 import { textMentionsAlcohol } from './alcoholWords.js';
 import { computeStrength } from './schemas.js';
-import { ALCOHOLIC_CATEGORIES, DEFAULT_ABV, foldText, isAlcoholicCategory } from './taxonomy.js';
+import { abvFloor, ALCOHOLIC_CATEGORIES, DEFAULT_ABV, foldText, isAlcoholicCategory, SCAN_CATEGORIES } from './taxonomy.js';
 
 export const MAX_STANDARD_DRINKS = 2;
 
@@ -88,7 +88,7 @@ const SYNONYMS = [
   [/\b(?:soda water|club soda|sparkling water|apa minerala|apa carbogazoasa|sifon)\b/g, 'soda'],
 ];
 const collapse = (folded) => SYNONYMS.reduce((text, [re, to]) => text.replace(re, to), folded);
-const keyWords = (name) => collapse(foldText(name)).split(' ').filter((w) => w && !FILLER.has(w)).map(stem);
+export const keyWords = (name) => collapse(foldText(name)).split(' ').filter((w) => w && !FILLER.has(w)).map(stem);
 
 // Words that name a different product when added to an allowed name: "orange" does not cover "orange liqueur",
 // "water" does not cover "soda water".
@@ -98,7 +98,7 @@ const PRODUCT_NOUNS = new Set([
   'vermouth', 'vermut', 'puree', 'piure', 'jam', 'gem', 'nectar', 'lemonade', 'limonada', 'cola', 'energy', 'tea', 'ceai',
   'coffee', 'cafea', 'spirit', 'schnapps', 'brandy', 'egg', 'ou', 'honey', 'miere', 'salt', 'sare', 'pepper', 'piper',
 ]);
-const PRODUCT_STEMS = new Set([...PRODUCT_NOUNS].map(stem));
+export const PRODUCT_STEMS = new Set([...PRODUCT_NOUNS].map(stem));
 
 // Basics the model names in other words: "sugar" covers "simple syrup".
 const BASIC_ALIASES = {
@@ -145,34 +145,94 @@ export const knownItemFor = ({ names, category, abv }) => {
     category,
     // The label's ABV when known, else the category default (a spirit without a readable ABV counts as 40 %).
     abv: alcoholic ? (typeof abv === 'number' ? abv : (DEFAULT_ABV[category] ?? 40)) : 0,
-    // A confirmed alcohol-free item overrides brand guesses ("Ursus" counts as beer by default): only for a
-    // non-alcoholic category, or an alcoholic one whose name says it is alcohol-free ("0.0", "fara alcool").
-    // An alcoholic category can never be talked down to 0 by an edited ABV alone.
-    zeroIsCertain: !alcoholic && (!ALCOHOLIC_CATEGORIES.has(category) || ALCOHOL_FREE_NAME.test(foldText(kept.join(' ')))),
+    // A confirmed alcohol-free item overrides brand guesses only when its name says so ("0.0", "0%", "fara alcool"),
+    // or when it is a non-alcoholic category AND no name has an alcohol word. A category chip alone ("Smirnoff" as
+    // juice) never zeroes an alcoholic name, and an alcoholic category is never talked down to 0 by an edited ABV.
+    zeroIsCertain: !alcoholic && (ALCOHOL_FREE_NAME.test(foldText(kept.join(' ')))
+      || (!ALCOHOLIC_CATEGORIES.has(category) && kept.every((name) => abvFloor(name) === 0))),
   };
 };
 
-const ALCOHOL_FREE_NAME = /(?:\b0[.,]0\b|alcohol[\s-]*free|non[\s-]*alcoholic|fara alcool|zero alcohol|alkoholfrei|sin alcohol|sans alcool)/;
+// A real alcohol-free declaration on a (folded) name: "0.0", "0,0", "0 % alc/vol/alcool", "fara alcool", ... A bare
+// "0%" is not one, and "0.0% sugar" / "0% fat" never is ("Smirnoff 0% sugar" is still vodka).
+// Below this, an ABV the model gave a known alcohol-free item (a juice, a soda) is an invention and counts as 0.
+const TRACE_ABV_MAX = 3;
+
+const ALCOHOL_FREE_NAME = /(?:\b0[., ]0\b(?!\s?%?\s?(?:sugar|zahar|fat|grasime))|\b0\s?%\s?(?:alc|vol|alcool|alcohol)\b|alcohol[\s-]*free|non[\s-]*alcoholic|fara alcool|zero alcohol|alkoholfrei|sin alcohol|sans alcool)/;
+
+/**
+ * The known item for a Smart Bar entry. An entry added from a scan carries the confirmed category (and ABV when the
+ * label had one); an older entry has only its name, so only a name with an alcohol word (a beer brand, "gin") gives a
+ * known ABV, never a guessed 0. Returns { names, category, abv, zeroIsCertain } or null.
+ */
+export const knownItemForBarItem = (item) => {
+  const name = typeof item?.name === 'string' ? item.name : '';
+  if (!name) return null;
+  const floor = abvFloor(name);
+  // A non-alcoholic category on an alcoholic name (a wrong chip or misread) falls back to the name floor.
+  const categoryFits = ALCOHOLIC_CATEGORIES.has(item.category) || floor === 0 || ALCOHOL_FREE_NAME.test(foldText(name));
+  if (SCAN_CATEGORIES.includes(item.category) && categoryFits) {
+    return knownItemFor({ names: [name], category: item.category, abv: typeof item.abv === 'number' ? item.abv : null });
+  }
+  return floor > 0 ? { names: [name], category: null, abv: floor, zeroIsCertain: false } : null;
+};
 
 const matchesKnown = (ingredientName, known) => known.names.some((name) => (
   isAllowedIngredient(ingredientName, [name]) || isAllowedIngredient(name, [ingredientName])
 ));
 
+// How closely an ingredient names a known item: -1 no match, Infinity the same key words, else the shared key words.
+const matchScore = (ingredientName, known) => {
+  if (!matchesKnown(ingredientName, known)) return -1;
+  const words = new Set(keyWords(ingredientName));
+  return Math.max(...known.names.map((name) => {
+    const other = new Set(keyWords(name));
+    const shared = [...words].filter((w) => other.has(w)).length;
+    return shared === words.size && shared === other.size ? Infinity : shared;
+  }));
+};
+
+/** The most specific known item for an ingredient ("orange liqueur" is the liqueur, not the bar's "orange"). */
+const bestKnown = (ingredientName, knownItems) => {
+  let best = null;
+  let bestScore = -1;
+  for (const known of knownItems) {
+    const score = matchScore(ingredientName, known);
+    if (score > bestScore) { best = known; bestScore = score; }
+  }
+  return best;
+};
+
 /**
- * Raises the ABV of every ingredient that is a known item (the scanned bottle) to the item's real ABV, then
- * recomputes strength. The model's numbers are never trusted for the bottle the user actually scanned.
+ * Sets the ABV of every ingredient that is a known item (the scanned bottle, a Smart Bar item) to the item's real
+ * ABV, then recomputes strength. The model's numbers are never trusted for a bottle the user actually has: a beer
+ * the model calls 40 % counts as the beer's ABV. A known ABV never goes below the ingredient name's floor (an edited
+ * "gin 5 %" still counts 40 %), and an alcohol-free alternative ("non-alcoholic gin") never takes the bottle's ABV.
  */
 const applyKnownItems = (recipe, knownItems) => {
   if (!knownItems?.length) return recipe;
   let changed = false;
   const ingredients = recipe.ingredients.map((ingredient) => {
-    const known = knownItems.find((k) => matchesKnown(ingredient.name, k));
+    const known = bestKnown(ingredient.name, knownItems);
     if (!known) return ingredient;
-    if (known.abv > ingredient.abv || (known.zeroIsCertain && ingredient.abv > 0)) {
-      changed = true;
-      return { ...ingredient, abv: known.abv };
+    let abv = ingredient.abv;
+    if (known.abv > 0 && !ALCOHOL_FREE_NAME.test(foldText(ingredient.name))) abv = Math.max(known.abv, abvFloor(ingredient.name));
+    let name = ingredient.name;
+    if (known.abv <= 0 && known.zeroIsCertain) {
+      // Fail closed: an item whose own name declares it alcohol-free zeroes its ingredient, renamed after the item
+      // so a minor sees "Smirnoff 0.0", never bare "Smirnoff". Otherwise only an invented trace ABV (< 3 %) on an
+      // ingredient with no alcohol word is lowered; a model's 40 % for an unlisted brand on a juice chip stays.
+      const declared = ALCOHOL_FREE_NAME.test(foldText(known.names.join(' ')));
+      if (declared) {
+        abv = 0;
+        if (abvFloor(ingredient.name) > 0 && !ALCOHOL_FREE_NAME.test(foldText(ingredient.name))) name = known.names[0];
+      } else if (abvFloor(ingredient.name) === 0 && ingredient.abv < TRACE_ABV_MAX) {
+        abv = 0;
+      }
     }
-    return ingredient;
+    if (abv === ingredient.abv && name === ingredient.name) return ingredient;
+    changed = true;
+    return { ...ingredient, name, abv };
   });
   if (!changed) return recipe;
   const { estimatedAbv, standardDrinks } = computeStrength(ingredients);

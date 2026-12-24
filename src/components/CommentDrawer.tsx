@@ -53,13 +53,21 @@ export default function CommentDrawer({ drinkId, onClose, onBlocked }: CommentDr
   const actionsCloseRef = useRef<() => void>(() => setActionsComment(null));
   // Read when the panel opens: a block removes that user's posts from the cache before the panel reports back.
   const actionsPostOwnerRef = useRef<string | undefined>(undefined);
-  const translateY = useRef(new Animated.Value(DRAWER_HEIGHT)).current;
+  const [translateY] = useState(() => new Animated.Value(DRAWER_HEIGHT));
   const isVisible = drinkId !== null;
 
-  useEffect(() => {
+  // Reset the draft and any open actions panel when the drawer opens (adjusted during render, not in an effect).
+  const [wasVisible, setWasVisible] = useState(isVisible);
+  if (isVisible !== wasVisible) {
+    setWasVisible(isVisible);
     if (isVisible) {
       setText('');
       setActionsComment(null);
+    }
+  }
+
+  useEffect(() => {
+    if (isVisible) {
       Animated.spring(translateY, {
         toValue: 0,
         damping: 20,

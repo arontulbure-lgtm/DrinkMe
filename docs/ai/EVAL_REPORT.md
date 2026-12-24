@@ -6,6 +6,84 @@ Tools: `ai-service/eval/` (`bench.py`, `run_eval.py`, `review_labels.py`, `valid
 `e2e_api.mjs`). Every percentage has its denominator. **Caveat:** the same test set was used to tune the prompt once
 (round 2: taxonomy clarifications, no product-specific rules); there is no held-out set yet.
 
+## Update 2026-12-24 – Romanian brand list + fuzzy brand match (old vs new)
+### Final rc2 scan eval (after the e2e fixes H3/M3), and the blind set v2
+**v1 is no longer blind** (its misses drove the brand list and the prompt fixes). **v2 is the honest number**:
+`D:\AI\datasets\heldout-ro-v2`, 136 rows, built by the data-curator, never looked at row by row or tuned on.
+Fixes in this run (ai-service only, schema v1 unchanged):
+- **H3** – the 4B model answered `readable: false` for sharp non-drink photos (Belvita, Pringles, medicines; also with
+  the 2026-11-22 prompt, so it was not caused by the dairy/brand text), and the pipeline turned "unreadable and not a
+  drink" into `unclear`. On v1 24 of 28 negatives were `unclear`, hidden because the eval counted `unclear` as refused.
+  Prompt: `readable` is about photo quality only. Pipeline: when the brand/product the model read is also in the OCR
+  text, the photo was readable → `not_ingredient`. A readable, confident `dairy_cream` answer with a dairy word on the
+  label wins over a contradictory `isDrinkIngredient: false` (milk cartons flipped to "not a drink" with the new
+  wording). Blurry photos (no OCR text) stay `unclear` + barcode.
+- **M3** – style must come from the label: a fruit/flavour in the style that is not in the OCR/brand/product text is
+  dropped (null). Volume: OCR number with ml/cl/l wins; the model's number only in 20–3000 ml and never when it equals
+  or scales (×10/100/1000) a unitless OCR number (shelf price "10.5"/"105" → 1050 ml).
+- Recipes: ingredient ABV ≤ 0.5 % is set to 0 and `isAlcoholic` = any ingredient > 0.5 % (rc2 M1, taxonomy rule 1).
+- Eval: per-status counts (`negativesNotIngredient`/`negativesUnclear`, `blurryUnclear`); error rows no longer crash
+  the summary.
+
+| Metric (OCR on, 768 px, `qwen3-vl:4b-instruct`) | v1 old (2026-11-22) | v1 brand list (2026-12-24 am) | **v1 rc2** | **v2 blind rc2** |
+|---|---|---|---|---|
+| Correct (category **and** brand), recognisable | 76.3 % (71/93) | 86.0 % (80/93) | **86.0 % (80/93)** | **90.0 % (90/100)**¹ |
+| Category accuracy | 90.3 % (84/93) | 96.8 % (90/93) | 95.7 % (89/93) | 97.0 % (97/100) |
+| Brand accuracy | 80.6 % (75/93) | 87.1 % (81/93) | 86.0 % (80/93) | 92.0 % (92/100) |
+| Product accuracy | 66.7 % (62/93) | 68.8 % (64/93) | 65.6 % (61/93) | 70.0 % (70/100) |
+| Negatives refused (not_ingredient + unclear) | 100 % (28/28) | 100 % (28/28) | 100 % (28/28) | 96.0 % (24/25)² |
+| – of which **not_ingredient** (right message) | 14.3 % (4/28) | 14.3 % (4/28) | **85.7 % (24/28)** | **92.0 % (23/25)** |
+| – of which unclear ("could not read") | 85.7 % (24/28) | 85.7 % (24/28) | 14.3 % (4/28) | 4.0 % (1/25) |
+| Blurry → unclear + barcode | 100 % (6/6) | 100 % (6/6) | 100 % (6/6) | 100 % (5/5) |
+| Water recognised | 80 % (4/5) | 100 % (5/5) | 80 % (4/5) | 100 % (5/5) |
+| Latency p50 / p95 / max (warm) | 2.5 / 3.3 / 4.1 s | 2.5 / 3.1 / 5.0 s | 3.5 / 4.4 / 5.7 s | 3.4 / 4.4 / 16.5 s³ |
+| VRAM total in use (GPU, peak) | 6.7 GB | 6.8 GB | 7.4 GB³ | 7.3 GB³ |
+¹ 1 recognisable row failed with `ModelUnavailable` (CUDA OOM, see ³) and is left out; counted as a miss: 89.1 % (90/101).
+² The one miss is the other OOM row; every negative the model answered was refused (24/24).
+³ Not a clean GPU: Dota 2 and the Android emulator were running during the run (VRAM 7.3–7.5 GB in use before
+the eval), Ollama hit CUDA out-of-memory twice on v2 (model reload → 16.5 s max). The model itself is 4.3 GB
+(`ollama ps`, 100 % GPU). Latency and VRAM above are therefore pessimistic; re-measure with `bench.py` on an idle GPU.
+v2 with the original (unreviewed) labels: 84.3 % (86/102). Remaining v1 water miss: Bucovina read as `soda_mixer`
+(was `water` in the morning run); v1 Nestea peach read as juice. **Target 85 % on the blind set: met (90.0 %).**
+Raw results: `D:\AI\reports\eval-rc2-v1`, `eval-rc2-v2` (earlier tries with intermediate code: `*-try1`, `*-try2`).
+
+What changed (ai-service only, scan contract unchanged, schema v1): `app/data/brands_ro.json` (85 Romanian/regional
+brands: beers, wines, sparkling, spirits, waters, juices, iced teas, sodas, energy drinks, dairy, syrups; canonical
+name, aliases, allowed categories, parent company) and `app/brands.py`, applied in `build_scan_result` after the model:
+diacritics/case/spacing folded, Levenshtein on word windows (exact for names of ≤ 6 letters, 1 edit for 7–9, 2 for
+≥ 10). The model's brand is matched first; only when it is missing or generic ("SUC NATURAL", "Ceai Negru") are the
+product and OCR text searched, more strictly (≤ 1 edit, and names that are also everyday or place words – Stejar,
+Noroc, Murfatlar, Cotnari, Dorna… – are skipped). No match → the model's brand is kept; nothing is invented. A category
+outside the brand's allowed categories is replaced only on a strong match (Cappy/Prigat/Santal/Tymbark → juice;
+Nestea/Fuzetea/Lipton Ice Tea → `soda_mixer` per ingredient-taxonomy rule 5; Schweppes read as water → `soda_mixer`).
+Prompt: Romanian dairy words (lapte, smântână, frișcă, iaurt de băut, sana, chefir) are `dairy_cream` and a milk/cream
+carton is a drink ingredient; iced tea is never juice; a ready-to-drink juice is never a syrup.
+**Source of the list:** general market knowledge, not the held-out answers. **Caveat:** the misses on heldout-ro-v1
+were known (section below) and the fixes target those failure types, so v1 is no longer a clean test set; a blind set
+(v2) is the real check. After this run one entry was corrected (Olympus also sells juices → `juice` allowed); the v1
+numbers below are from before that correction.
+
+| Metric (held-out RO v1, OCR on, 768 px) | Old (2026-11-22) | **New (2026-12-24)** |
+|---|---|---|
+| Correct (category **and** brand), recognisable labels | 76.3 % (71/93) | **86.0 % (80/93)** |
+| Category accuracy | 90.3 % (84/93) | **96.8 % (90/93)** |
+| Brand accuracy | 80.6 % (75/93) | **87.1 % (81/93)** |
+| Product accuracy | 66.7 % (62/93) | 68.8 % (64/93) |
+| Negatives refused | 100 % (28/28) | 100 % (28/28) |
+| Blurry → barcode offered | 100 % (6/6) | 100 % (6/6) |
+| Water recognised | 80 % (4/5) | **100 % (5/5)** |
+| Latency p50 / p95 / max (warm) | 2.5 / 3.3 / 4.1 s | 2.5 / 3.1 / 5.0 s |
+| VRAM peak (with desktop) | 6.7 GB | 6.8 GB |
+Model `qwen3-vl:4b-instruct` (unchanged). Matcher alone, re-applied to the saved old predictions (no OCR lines): 84.9 %
+(79/93). Matching costs ≈ 1 ms per scan on OCR text (13 ms worst case measured on 600 characters).
+
+**Fixed:** Pergenbier → Bergenbier, PELARULE HUSI → Husi, Cappy (2) and Nestea category, fusetea/"Uzetea" → Fuzetea,
+Schweppes read as water, all 3 Romanian dairy cartons. **Remaining 13 misses:** Timișoreana read as "Timisoreo" (3
+edits, beyond the threshold), Olympus juice forced to dairy (list error, corrected after the run), an energy drink and
+a Lidl syrup refused, generic "SUC NATURAL", and label/scoring questions (Santal vs Parmalat, Pilos vs Lidl, Coca-Cola
+variant, Schweppes, a maple syrup read as "Bio", two wines with a different or unlisted brand, a Dracula spirit).
+Raw results: `D:\AI\reports\eval-final-v1`. The blind set v2 is evaluated in the rc2 table above.
+
 ## Update 2026-11-22 – held-out Romanian set (old vs new)
 The 82.7 % below was measured on the set the prompt was tuned on. The new set `D:\AI\datasets\heldout-ro-v1`
 (data-curator, 132 images, never used for tuning: 114 Open Food Facts photos of products sold in Romania – Ursus,

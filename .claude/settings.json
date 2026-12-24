@@ -6,12 +6,27 @@
     ],
     "deny": [
       "Read(./.env)",
+      "Read(./.env*)",
+      "Read(./**/.env*)",
       "Read(./server/.env)",
+      "Read(./server/.env*)",
       "Read(./server/serviceAccount.json)",
+      "Read(./server/serviceAccount*.json)",
       "Read(./**/*firebase-adminsdk*.json)",
+      "Read(//d/DrinkMeApp/**/*firebase-adminsdk*.json)",
+      "Read(//d/DrinkMeApp/**/serviceAccount*.json)",
       "Edit(./.env)",
+      "Edit(./.env*)",
+      "Edit(./**/.env*)",
       "Edit(./server/.env)",
-      "Edit(./server/serviceAccount.json)"
+      "Edit(./server/.env*)",
+      "Edit(./server/serviceAccount.json)",
+      "Edit(./server/serviceAccount*.json)",
+      "Edit(./**/*firebase-adminsdk*.json)",
+      "Edit(//d/DrinkMeApp/**/*firebase-adminsdk*.json)",
+      "Edit(//d/DrinkMeApp/**/serviceAccount*.json)",
+      "Read(//d/DrinkMeApp/**/.env*)",
+      "Edit(//d/DrinkMeApp/**/.env*)"
     ],
     "ask": [
       "Bash(npm install:*)",
@@ -20,8 +35,8 @@
   },
   "enabledPlugins": {
     "ui-ux-pro-max@ui-ux-pro-max-skill": true,
-    "agent-skills@addy-agent-skills": false,
-    "mattpocock-skills@claude-plugins-official": false
+    "agent-skills@addy-agent-skills": true,
+    "mattpocock-skills@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "ui-ux-pro-max-skill": {

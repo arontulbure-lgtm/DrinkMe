@@ -86,6 +86,19 @@ describe('Smart Bar', () => {
     assert.deepEqual((await listItems(token)).body, [body]);
   });
 
+  test('an item added from a scan keeps its category and ABV; a bad category or ABV is refused (e2e rc2 H1)', async () => {
+    const token = await signIn(server.baseUrl, 'scan-add-user');
+    const beer = await addItem(token, { name: 'Ursus PREMIUM', quantity: '500 ml', unit: 'bottle', category: 'beer', abv: null });
+    assert.equal(beer.status, 201);
+    assert.deepEqual(beer.body, { id: 1, name: 'Ursus PREMIUM', quantity: '500 ml', unit: 'bottle', category: 'beer' });
+    const juice = await addItem(token, { name: 'Cappy', quantity: '1', category: 'juice', abv: 0 });
+    assert.deepEqual(juice.body, { id: 2, name: 'Cappy', quantity: '1', unit: 'bottle', category: 'juice', abv: 0 });
+    assert.deepEqual((await listItems(token)).body, [beer.body, juice.body]);
+    for (const bad of [{ category: 'poison' }, { category: 7 }, { category: 'beer', abv: 101 }, { category: 'beer', abv: '5' }, { abv: 5 }]) {
+      assert.equal((await addItem(token, { name: 'X', quantity: '1', ...bad })).status, 400, JSON.stringify(bad));
+    }
+  });
+
   test('unit defaults to bottle, a numeric quantity is stored as a string, and ids increase', async () => {
     const token = await signIn(server.baseUrl, 'default-user');
     await addItem(token, { name: 'Rum', quantity: '1' });

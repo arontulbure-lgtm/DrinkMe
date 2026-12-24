@@ -152,7 +152,9 @@ describe('feed cards open the post detail', () => {
     const body = card.slice(start, card.indexOf('</TouchableOpacity>', start));
     assert.match(body, /onPress=\{onPress\}/);
     assert.match(body, /accessibilityRole="button"/);
-    assert.match(body, /accessibilityLabel=\{t\('post\.open', \{ name: drink\.name \}\)\}/);
+    // The label names the post (and the Non-alcoholic badge, which the button label hides from screen readers).
+    assert.match(card, /const openLabel = t\('post\.open', \{ name: drink\.name \}\);/);
+    assert.match(body, /accessibilityLabel=\{[^}]*openLabel/);
     assert.match(body, /styles\.drinkName/);
     assert.doesNotMatch(body, /onCheer|onSave|onComment|onMore|onPressAuthor/);
   });

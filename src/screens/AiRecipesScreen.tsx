@@ -21,24 +21,31 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
   const request = route.params;
   const { t, locale } = useLocalization();
   const { profile } = useAuth();
-  const [batches, setBatches] = useState<AiRecipe[][]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  // The first batch starts on mount, so the screen opens in the state beginBatch(true) would set.
+  const [batches, setBatches] = useState<AiRecipe[][]>([[]]);
+  const [isLoading, setIsLoading] = useState(true);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [exhausted, setExhausted] = useState(false);
   const isMounted = useRef(true);
   const streamRef = useRef<RecipeStreamHandle | null>(null);
   // Recipes of the batch being generated right now.
   const [currentCount, setCurrentCount] = useState(0);
+  // The most this batch can deliver, from the server's start line; a dropped slot can leave fewer.
+  const [expectedTotal, setExpectedTotal] = useState(EXPECTED_PER_BATCH);
   const savedQuery = useSavedRecipes();
   const toggleSaved = useToggleSavedRecipe();
   const savedIds = useMemo(() => new Set((savedQuery.data ?? []).map((r) => r.id)), [savedQuery.data]);
 
-  const load = useCallback(async (newSession: boolean) => {
+  const beginBatch = (newSession: boolean) => {
     setIsLoading(true);
     setErrorKey(null);
     setCurrentCount(0);
+    setExpectedTotal(EXPECTED_PER_BATCH);
     // A new batch starts as an empty group that fills while recipes arrive.
     setBatches((previous) => (newSession ? [[]] : [...previous, []]));
+  };
+
+  const runStream = useCallback(async (newSession: boolean) => {
     const handle = streamRecipes(request, locale, newSession, (recipe) => {
       if (!isMounted.current) return;
       setCurrentCount((n) => n + 1);
@@ -47,27 +54,40 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
         next[next.length - 1] = [...next[next.length - 1], recipe];
         return next;
       });
-    });
+    // XHR events arrive asynchronously, so streamRef.current is already set below when onStart runs.
+    }, (expected) => { if (isMounted.current && streamRef.current === handle) setExpectedTotal(expected); });
     streamRef.current = handle;
+    // Only the latest stream may touch state: under StrictMode the first (cancelled) stream settles while the
+    // second one is already running.
+    const isCurrent = () => streamRef.current === handle;
     try {
       const result = await handle.done;
-      if (!isMounted.current) return;
+      if (!isMounted.current || !isCurrent()) return;
       if (result.exhausted || result.count === 0) setExhausted(true);
     } catch (error) {
-      if (isMounted.current && (error as { code?: string })?.code !== 'cancelled') setErrorKey(getAiErrorKey(error));
+      if (isMounted.current && isCurrent() && (error as { code?: string })?.code !== 'cancelled') setErrorKey(getAiErrorKey(error));
     } finally {
-      if (isMounted.current) {
-        setIsLoading(false);
-        // Drop the group again if nothing arrived (error or exhausted).
-        setBatches((previous) => previous.filter((batch, i) => batch.length > 0 || i < previous.length - 1));
+      if (isCurrent()) {
+        if (isMounted.current) {
+          setIsLoading(false);
+          // Drop the group again if nothing arrived (error or exhausted).
+          setBatches((previous) => previous.filter((batch, i) => batch.length > 0 || i < previous.length - 1));
+        }
+        streamRef.current = null;
       }
-      streamRef.current = null;
     }
   }, [locale, request]);
 
+  const load = (newSession: boolean) => {
+    beginBatch(newSession);
+    runStream(newSession);
+  };
+
   useEffect(() => {
     isMounted.current = true;
-    load(true);
+    // False positive: runStream sets state only after `await` or from stream callbacks, never synchronously.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    runStream(true);
     return () => {
       isMounted.current = false;
       streamRef.current?.cancel();
@@ -122,7 +142,7 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
 
         {isLoading && (
           <View style={styles.loading} accessibilityLiveRegion="polite">
-            {Array.from({ length: Math.max(0, EXPECTED_PER_BATCH - currentCount) }, (_, i) => (
+            {Array.from({ length: Math.max(0, expectedTotal - currentCount) }, (_, i) => (
               <View key={i} style={styles.placeholder} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <View style={styles.placeholderLine} />
                 <View style={[styles.placeholderLine, { width: '60%' }]} />
@@ -131,7 +151,7 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
             <View style={styles.progressRow}>
               <ActivityIndicator color="#8B5FBF" />
               <Text style={styles.loadingTitle}>
-                {currentCount === 0 ? t('ai.recipes.generating') : t('ai.recipes.progress', { count: String(currentCount), total: String(EXPECTED_PER_BATCH) })}
+                {currentCount === 0 ? t('ai.recipes.generating') : t('ai.recipes.progress', { count: String(currentCount), total: String(expectedTotal) })}
               </Text>
             </View>
             <Text style={styles.muted}>{t('ai.recipes.generatingHint')}</Text>

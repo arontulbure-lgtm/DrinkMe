@@ -92,7 +92,7 @@ function GoogleAuthButton({ onCredential, disabled }: {
 
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'drinkme' });
 
-  const [request, response, promptAsync] = AuthSession.useAuthRequest(
+  const [request, , promptAsync] = AuthSession.useAuthRequest(
     {
       clientId: webClientId ?? '',
       scopes: ['openid', 'profile', 'email'],
@@ -104,10 +104,12 @@ function GoogleAuthButton({ onCredential, disabled }: {
     GOOGLE_DISCOVERY
   );
 
-  useEffect(() => {
-    if (!response) return;
-    // Never show the raw OAuth error text: one neutral, translated message.
-    const showGoogleError = () => Alert.alert(t('auth.googleErrorTitle'), t('auth.errors.google'));
+  // Handles the result promptAsync resolves with (the same value the hook stores as `response`), once per
+  // press, so a code is never exchanged twice.
+  // Never show the raw OAuth error text: one neutral, translated message.
+  const showGoogleError = () => Alert.alert(t('auth.googleErrorTitle'), t('auth.errors.google'));
+
+  const handleGoogleResult = (response: AuthSession.AuthSessionResult) => {
     if (response.type === 'success') {
       // Code + PKCE: exchange the code for tokens
       const { code } = response.params;
@@ -142,9 +144,7 @@ function GoogleAuthButton({ onCredential, disabled }: {
       // cancel / dismiss: the user closed the browser, nothing to show.
       setLoading(false);
     }
-    // Only a new response may run this: re-running it for the same response would exchange the code twice.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [response]);
+  };
 
   // In Expo Go the redirect URI is exp:// which Google Cloud Console won't
   // accept as an authorized URI → show a disabled state with an explanation.
@@ -162,7 +162,14 @@ function GoogleAuthButton({ onCredential, disabled }: {
   return (
     <TouchableOpacity
       style={[styles.socialButton, (disabled || !request || loading) && styles.socialButtonDisabled]}
-      onPress={() => { setLoading(true); promptAsync(); }}
+      onPress={() => {
+        setLoading(true);
+        // promptAsync can reject (e.g. the browser fails to open): reset the spinner and show the error.
+        promptAsync().then(handleGoogleResult).catch(() => {
+          setLoading(false);
+          showGoogleError();
+        });
+      }}
       disabled={disabled || !request || loading}
       accessibilityRole="button"
       accessibilityLabel={t('auth.continueWithGoogle')}

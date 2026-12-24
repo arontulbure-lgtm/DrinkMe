@@ -62,9 +62,8 @@ Use the `ui-ux-pro-max` skill only for the upcoming website and the store screen
 - Backend tests: `cd server` then `npm test` (node:test, no extra dependency). Over 1165 tests taking about 14 minutes; they use port 5055, so only one run at a time. A new route must also be listed in `server/test/helpers/routes.js` (`ROUTE_MANIFEST`), or `route-coverage.test.js` fails.
 - The client has no test framework yet: the test-engineer proposes one before adding it.
 
-Use only the Dev Team Lead pipeline here; don't use GSD, GStack or Agent Skills workflows.
-
 ## Skill routing
-- The Dev Team Lead pipeline rule above is unchanged: use only that pipeline here. No GSD, GStack, Mattpocock or Agent Skills workflows (agent-skills and mattpocock-skills stay disabled in this project).
-- Efficiency: query Graphify (`graphify-out/GRAPH_REPORT.md`, `graphify explain|path`) and claude-mem before reading many files; read only what they point to. Targeted reads (line ranges, grep). Long command output goes through RTK; never paste full logs. No subagents unless asked.
+- Orchestration: only the Dev Team Lead pipeline above (our agents in `.claude/agents/`). No GSD, GStack or other orchestration frameworks, and no HyperFrames, ffmpeg, claude-shorts or OpenMontage in this repo.
+- Enabled for this project (owner decision 2026-12-24, `.claude/settings.json`): `mattpocock-skills` (TypeScript, TDD, refactoring) and `agent-skills` (code review, testing, debugging) as checklists inside our agents' work; `andrej-karpathy-skills` guidelines (smallest clear change, no unrequested abstractions). Our agents and these CLAUDE.md rules win when they conflict. `ui-ux-pro-max`: see Design skill above. Why each is on: `docs/DEV_TOOLS.md`.
+- Efficiency: query Graphify (`graphify-out/GRAPH_REPORT.md`, `graphify explain|query|affected`) and claude-mem before reading large files such as `server/server.js`; targeted reads (line ranges, grep). Long command output goes through RTK (`rtk bypass <cmd>` for full output, e.g. failing tests); never paste full logs.
 - Use `caveman` mode for long working sessions to cut output tokens.

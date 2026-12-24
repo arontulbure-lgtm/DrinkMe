@@ -21,6 +21,11 @@ export default function ModerationNotice({ messageKey, style }: ModerationNotice
   );
 }
 
+// Reads the clock on purpose: a lapsed suspension stops showing on the next render.
+function hasLapsed(isoDate: string): boolean {
+  return new Date(isoDate).getTime() <= Date.now();
+}
+
 // Shown on Home and on the own Profile while the account is suspended. The server sends the end date
 // only to the owner (suspendedUntil, null when permanent).
 export function SuspensionBanner() {
@@ -30,7 +35,7 @@ export function SuspensionBanner() {
   const until = profile?.suspendedUntil;
   if (!isPermanent && !until) return null;
   // A lapsed date means the suspension has ended; the next profile refresh drops the fields.
-  if (!isPermanent && until && new Date(until).getTime() <= Date.now()) return null;
+  if (!isPermanent && until && hasLapsed(until)) return null;
 
   const message = isPermanent
     ? t('moderation.suspendedPermanent')

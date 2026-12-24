@@ -1,4 +1,42 @@
-# Launch readiness: DrinkMe 1.0.0 (release candidate rc1)
+# Launch readiness: DrinkMe 1.0.0 (release candidate rc2)
+
+## rc2 status (2026-12-24, branch `auto/final-2026-12-24`)
+
+Verdict unchanged: technical GO for the release candidate; public launch waits for the owner items in section 3 and `docs/JOHN_TODO.md`. Changes in detail: `CHANGELOG.md` (1.0.0-rc2).
+
+**Done in rc2**
+- rc1 known issues 3, 5, 6, 7 and 9 fixed: Explore follows the category chip with one Discover heading; Create Post asks before discarding; "Non-alcoholic" pill on post cards; near-duplicate recipes filtered across batches; 16 React Compiler lint warnings → 0.
+- rc1 known issue 2 (trace ABV): a trace ABV below 3 % on an ingredient with no alcohol word, from a known non-alcoholic item, counts as 0; anything else fails closed (stays alcoholic).
+- rc1 known issue 8 (scan accuracy): Romanian/regional brand list (85 brands) with a conservative matcher. Accuracy: held-out v1: 76.3% → 86.0 % (80/93, no longer blind); blind v2: 90.0 % (90/100; target 85 %) (see docs/ai/EVAL_REPORT.md).
+- Smart Bar items keep the scan category and ABV; known-item ABV floors include Romanian alcoholic brands.
+- firebase 13.5.1; npm audit: server 0 critical (6 moderate left in firebase-admin dependencies), client 9 left, 0 critical.
+- Client unit tests (`npm run test:client`).
+
+**Tests**
+| Check | Result |
+|---|---|
+| Server suite (`cd server; npm test`) | 0 fail |
+| Client `npm run check` | typecheck clean, lint 0 errors, 0 warnings |
+| Client unit tests (`npm run test:client`) | pass |
+| ai-service tests (`npm run ai:test`) | pass |
+| Docker smoke (`npm run docker:smoke`) | 7/7 |
+| Android emulator e2e | 24/26 flows, no crash; H1, H2, M1, M2 fixed; H3 and M3 being fixed |
+
+**Open lows (not blocking)**
+| # | Issue |
+|---|---|
+| L1 | Romanian misspelling "Pierci" |
+| L2 | AI notice on Scanner start |
+| L3 | "Recognised" header on the could-not-read and water results |
+| L4 | Bare "1" quantity |
+| L5 | "0 norocuri" |
+| L6 | Create Post discard prompt mentions a photo |
+| L7 | Explore empty-state text |
+| L8 | False preflight warning |
+
+---
+
+## rc1 (historical)
 
 State on 2026-11-23, branch `auto/launch-2026-11-17` → `main`, tag `v1.0.0-rc1`.
 

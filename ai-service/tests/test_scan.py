@@ -191,3 +191,84 @@ def test_second_pass_skipped_when_the_scan_budget_is_used_up(client_factory, fak
         data = scan(c).json()
     assert data["status"] == "low_confidence" and data["timings"]["secondPassMs"] == 0
     assert [r["model"] for r in fake.requests] == ["vision:test"]
+
+
+# ── Regression: rc2 e2e H3 (non-drinks shown as "could not read this photo") and M3 (invented style, price as volume)
+def _build(raw, ocr_lines):
+    from app.pipeline import build_scan_result
+    from app.schemas import ScanTimings
+    from tests.conftest import make_settings
+    return build_scan_result(raw, ocr_lines, make_settings(), "vision:test", ScanTimings(ocrMs=1, visionMs=1, totalMs=2))
+
+
+NON_DRINK = {"readable": False, "isDrinkIngredient": False, "isPlainWater": False, "category": None,
+             "brand": "belVita", "product": "ORIGINAL", "style": "Mic dejun / Breakfast", "abv": None,
+             "volumeMl": None, "confidence": 0.1}
+BLURRY = {**NON_DRINK, "brand": None, "product": None, "style": None, "confidence": 0.0}
+CAPPY = {"readable": True, "isDrinkIngredient": True, "isPlainWater": False, "category": "juice", "brand": "Cappy",
+         "product": "Pulpy Piersici", "style": "apple juice with pulp", "abv": None, "volumeMl": 1050,
+         "confidence": 0.95}
+
+
+def test_sharp_non_drink_the_model_calls_unreadable_is_not_ingredient():
+    # Raw qwen3-vl:4b answer for the Belvita photo: "readable": false although OCR read the pack.
+    r = _build(NON_DRINK, ["RETETANOUA", "belVita", "ORIGINAL", "Micdejun/Breakfast", "CIOCOLATA"])
+    assert r.status == "not_ingredient" and r.item is None and r.suggestBarcode is False
+    # A product name found in the OCR text counts as well (accents and spaces folded).
+    r = _build({**NON_DRINK, "brand": None, "product": "Vitamin C Retard 500"}, ["Cetebe", "VitaminCRetard500"])
+    assert r.status == "not_ingredient"
+
+
+def test_sharp_non_drink_marked_readable_is_not_ingredient():
+    assert _build({**NON_DRINK, "readable": True}, []).status == "not_ingredient"
+
+
+def test_blurry_photo_stays_unclear_with_barcode_offer():
+    r = _build(BLURRY, [])
+    assert r.status == "unclear" and r.suggestBarcode is True and r.item is None
+    # A brand the model guessed but OCR did not see is not proof that the photo was readable.
+    r = _build({**NON_DRINK, "brand": "Ursus", "product": None}, ["xx", "7"])
+    assert r.status == "unclear" and r.suggestBarcode is True
+
+
+def test_invented_flavour_style_is_dropped_and_price_is_not_a_volume():
+    r = _build(CAPPY, ["PLINDEPULPA", "FRUCTELOR", "Cappy", "Pulpy", "Piersici", "105"])
+    assert r.status == "recognized" and r.item.category == "juice"
+    assert r.item.style is None  # "apple" is not on a peach label
+    assert r.item.volumeMl is None  # "105" with no unit (shelf price 10.5) is not 1050 ml
+    r = _build({**CAPPY, "volumeMl": 1050}, ["Cappy", "Piersici", "10.5"])
+    assert r.item.volumeMl is None
+
+
+def test_style_from_the_label_is_kept():
+    ocr = ["Cappy", "Pulpy", "Piersici"]
+    assert _build({**CAPPY, "style": "Suc de piersici cu pulpă"}, ocr).item.style == "Suc de piersici cu pulpă"
+    assert _build({**CAPPY, "style": "peach juice with pulp"}, ocr).item.style == "peach juice with pulp"
+    assert _build({**CAPPY, "style": "Portocale"}, ["Cappy.", "Pulpy", "ortocale"]).item.style == "Portocale"
+    assert _build({**CAPPY, "style": "Lemonade", "category": "soda_mixer"}, ["Cappy.", "Lemonode"]).item.style == "Lemonade"
+    assert _build({**GOOD, "style": "London dry gin"}, []).item.style == "London dry gin"
+
+
+def test_volume_plausibility():
+    from app.pipeline import plausible_volume
+    assert plausible_volume(700, ["Bombay", "70 cl"]) == 700  # OCR with a unit wins
+    assert plausible_volume(330, ["Ursus", "0,5 L"]) == 500
+    assert plausible_volume(500, ["0,5", "L"]) == 500  # unit on the next OCR line: not a bare number
+    assert plausible_volume(250, []) == 250
+    assert plausible_volume(105, ["Cappy", "105"]) is None  # a bare price taken as is
+    assert plausible_volume(5000, []) is None and plausible_volume(10, []) is None  # outside 20-3000 ml
+    assert plausible_volume(1050, ["Cappy", "105"]) is None
+    assert plausible_volume(1050, ["10,5 lei"]) is None
+    assert plausible_volume(True, []) is None
+
+
+def test_milk_carton_with_contradictory_flag_is_dairy_but_tinned_produce_is_refused():
+    milk = {**CAPPY, "isDrinkIngredient": False, "category": "dairy_cream", "brand": "ZUZU", "product": "lapte",
+            "style": None, "volumeMl": None}
+    r = _build(milk, ["ZUZU", "lapte", "3,5%grasime"])
+    assert r.status == "recognized" and r.item.category == "dairy_cream" and r.item.isAlcoholic is False
+    assert _build({**milk, "confidence": 0.3}, []).status == "not_ingredient"  # unsure: the flag stands
+    beet = {**milk, "category": "fresh_fruit", "brand": "Freshona", "product": "Buraczki"}
+    assert _build(beet, ["Freshona"]).status == "not_ingredient"
+    oil = {**milk, "brand": "Costa d'Oro", "product": "Extra Vergine"}
+    assert _build(oil, ["Costa d'Oro", "Extra Vergine"]).status == "not_ingredient"  # no dairy word on the label

@@ -5,12 +5,15 @@
 //   - The mocktail slot never sees an alcoholic ingredient: a scanned spirit is described by its flavour only,
 //     and in Smart Bar mode only the non-alcoholic items are sent.
 //   - Every recipe: schema (S9) → safety (S1-S13); a failed slot is retried once while the time budget lasts.
-//   - Names shown per generation session are remembered, so "Generate another batch" never repeats (S12).
+//   - Names shown per generation session are remembered, so "Generate another batch" never repeats (S12); a recipe
+//     that is a near-duplicate (similarity.js: same main ingredients + similar name, or same method and glass) of one
+//     shown in the session or earlier in the batch is dropped too (counted as S12) and its slot is regenerated.
 import crypto from 'node:crypto';
 
 import { AiProviderError } from './provider.js';
 import { checkRecipe, expandBasics } from './recipeSafety.js';
 import { normalizeRecipe } from './schemas.js';
+import { isNearDuplicate, recipeFingerprint } from './similarity.js';
 import { AI_SCHEMA_VERSION, abvFloor, foldText } from './taxonomy.js';
 
 export const BATCH_SIZE = 4;
@@ -28,7 +31,7 @@ const STYLE_HINTS = [
   'a creative signature drink',
 ];
 
-const sessions = new Map(); // key → { names: Set<folded>, display: string[], expires }
+const sessions = new Map(); // key → { names: Set<folded>, display: string[], prints: fingerprint[], expires }
 
 const sessionKey = (userId, mode, inputNames) => crypto.createHash('sha256')
   .update(JSON.stringify([userId, mode, inputNames.map(foldText).sort()])).digest('hex');
@@ -41,7 +44,7 @@ const getSession = (key, reset) => {
   }
   let session = sessions.get(key);
   if (reset || !session || session.expires < now) {
-    session = { names: new Set(), display: [], expires: now + SESSION_TTL_MS };
+    session = { names: new Set(), display: [], prints: [], expires: now + SESSION_TTL_MS };
     sessions.set(key, session);
   }
   session.expires = now + SESSION_TTL_MS;
@@ -134,10 +137,16 @@ export const generateRecipeBatch = async (input, { onRecipe } = {}) => {
 
   const accept = (recipe) => {
     const folded = foldText(recipe.name);
-    if (batchNames.has(folded) || session.names.has(folded)) { dropped.S12 = (dropped.S12 ?? 0) + 1; return false; }
+    const print = recipeFingerprint(recipe);
+    // session.prints also holds this batch's recipes: each one is added below as soon as it is accepted.
+    if (batchNames.has(folded) || session.names.has(folded) || session.prints.some((p) => isNearDuplicate(print, p))) {
+      dropped.S12 = (dropped.S12 ?? 0) + 1;
+      return false;
+    }
     batchNames.add(folded);
     session.names.add(folded);
     session.display.push(recipe.name);
+    session.prints.push(print);
     const withId = { id: recipeId(recipe), ...recipe };
     accepted.push(withId);
     onRecipe?.(withId);
@@ -189,7 +198,9 @@ export const generateRecipeBatch = async (input, { onRecipe } = {}) => {
   }
 
   if (session.display.length > SESSION_MAX_NAMES) {
-    session.display.splice(0, session.display.length - SESSION_MAX_NAMES);
+    const extra = session.display.length - SESSION_MAX_NAMES;
+    session.display.splice(0, extra);
+    session.prints.splice(0, extra);
     session.names = new Set(session.display.map(foldText));
   }
   if (accepted.length === 0) {

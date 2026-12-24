@@ -38,6 +38,9 @@ export default function DrinkPostCard({
   const displayName = drink.user?.firstName
     ? `${drink.user.firstName} ${drink.user.lastName || ''}`
     : t('common.unknownUser');
+  // Only an explicit false: older records without the flag count as alcoholic on the server too.
+  const isNonAlcoholic = drink.isAlcoholic === false;
+  const openLabel = t('post.open', { name: drink.name });
 
   const renderStars = (rating: number) => (
     <View style={styles.starsContainer}>
@@ -107,7 +110,8 @@ export default function DrinkPostCard({
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole="button"
-        accessibilityLabel={t('post.open', { name: drink.name })}
+        // The button's label replaces its children for screen readers, so the badge is named here too.
+        accessibilityLabel={isNonAlcoholic ? `${openLabel}, ${t('post.nonAlcoholic')}` : openLabel}
       >
         {drink.imageUrl ? (
           <MediaImage uri={drink.imageUrl} style={styles.image} />
@@ -116,6 +120,17 @@ export default function DrinkPostCard({
         <View style={styles.ratingContainer}>
           {renderStars(drink.rating)}
           <Text style={styles.ratingText}>{drink.rating.toFixed(1)}</Text>
+          {isNonAlcoholic && (
+            <View
+              style={styles.nonAlcoholicBadge}
+              accessible
+              accessibilityRole="text"
+              accessibilityLabel={t('post.nonAlcoholic')}
+            >
+              <Ionicons name="leaf-outline" size={12} color="#FFFFFF" />
+              <Text style={styles.nonAlcoholicText} numberOfLines={1}>{t('post.nonAlcoholic')}</Text>
+            </View>
+          )}
         </View>
         <Text style={styles.description}>{drink.description}</Text>
       </TouchableOpacity>
@@ -280,5 +295,23 @@ const styles = StyleSheet.create({
   },
   usernameShrink: {
     flexShrink: 1,
+  },
+  nonAlcoholicBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    marginLeft: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#374151',
+    backgroundColor: '#0F172A',
+  },
+  nonAlcoholicText: {
+    marginLeft: 3,
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

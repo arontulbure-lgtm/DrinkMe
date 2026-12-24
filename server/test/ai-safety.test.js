@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { categoryFromTags, isValidEan, scanResultFromProduct } from '../ai/openFoodFacts.js';
 import { resolveAiProviderName } from '../ai/provider.js';
-import { checkRecipe, expandBasics, isAllowedIngredient, knownItemFor, MAX_STANDARD_DRINKS } from '../ai/recipeSafety.js';
+import { checkRecipe, expandBasics, isAllowedIngredient, knownItemFor, knownItemForBarItem, MAX_STANDARD_DRINKS } from '../ai/recipeSafety.js';
 import { computeStrength, normalizeRecipe, RECIPE_METHODS, RECIPE_UNITS, validateScanResult } from '../ai/schemas.js';
 import { abvFloor, SCAN_CATEGORIES, SCAN_STATUSES } from '../ai/taxonomy.js';
 
@@ -383,7 +383,12 @@ describe('alcohol-free qualifiers (engine eval 2026-11-16)', () => {
 
 describe('confirmed alcohol-free items (device test 2026-11-22)', () => {
   test('a scanned 0 % soda from a beer brand is not alcohol; an alcoholic category cannot be edited down to 0', () => {
-    const cooler = [knownItemFor({ names: ['URSUS Cooler', 'Cooler', 'URSUS'], category: 'soda_mixer', abv: 0 })];
+    // Security re-review 2026-12-24: the soda_mixer chip alone no longer zeroes a beer brand; the name must say 0 %.
+    const chipOnly = [knownItemFor({ names: ['URSUS Cooler', 'Cooler', 'URSUS'], category: 'soda_mixer', abv: 0 })];
+    const plain = mocktail({ name: 'Ursus Highball', ingredients: [{ name: 'URSUS Cooler', amount: 200, unit: 'ml', abv: 0 }, { name: 'lemonade', amount: 100, unit: 'ml', abv: 0 }] });
+    assert.equal(check(plain, { scannedName: 'URSUS Cooler', knownItems: chipOnly }).recipe.isAlcoholic, true, 'counted at the brand floor');
+    assert.equal(check(plain, { scannedName: 'URSUS Cooler', knownItems: chipOnly, adult: false }).dropped, 'S13');
+    const cooler = [knownItemFor({ names: ['URSUS Cooler 0% alcool', 'Cooler', 'URSUS'], category: 'soda_mixer', abv: 0 })];
     const r = mocktail({ name: 'Ursus Highball', ingredients: [{ name: 'URSUS Cooler', amount: 200, unit: 'ml', abv: 0 }, { name: 'lemonade', amount: 100, unit: 'ml', abv: 0 }] });
     assert.equal(normalizeRecipe(r, 'en').ingredients[0].abv, 5, 'the brand floor applies before the scan item is known');
     const out = check(r, { scannedName: 'URSUS Cooler', knownItems: cooler });
@@ -395,5 +400,168 @@ describe('confirmed alcohol-free items (device test 2026-11-22)', () => {
     const editedGin = [knownItemFor({ names: ['Tanqueray Gin'], category: 'spirit', abv: 0 })];
     const gin = base({ ingredients: [{ name: 'Tanqueray Gin', amount: 50, unit: 'ml', abv: 0 }, { name: 'tonic', amount: 100, unit: 'ml', abv: 0 }] });
     assert.equal(check(gin, { scannedName: 'Tanqueray Gin', knownItems: editedGin }).recipe.isAlcoholic, true, 'gin edited to 0 % still counts its 40 % floor');
+  });
+});
+
+describe('Smart Bar items keep their real strength (e2e rc2 H1, M1)', () => {
+  const sb = (over) => ({ mode: 'smart_bar', allowedNames: ['Ursus PREMIUM', 'Cappy Pulpy Piersici', 'orange juice', 'soda water', 'ice'], ...over });
+  const fizz = (beerName) => base({ name: 'Ursus Orange Fizz', ingredients: [
+    { name: beerName, amount: 30, unit: 'ml', abv: 40 }, { name: 'orange juice', amount: 60, unit: 'ml', abv: 0 },
+    { name: 'soda water', amount: 40, unit: 'ml', abv: 0 }] });
+
+  test('a scanned beer with no ABV counts at the beer default, not the model\'s 40 %, also when named by brand only', () => {
+    const known = [knownItemForBarItem({ name: 'Ursus PREMIUM', category: 'beer', abv: null })];
+    for (const name of ['Ursus PREMIUM', 'Ursus']) {
+      const out = check(fizz(name), sb({ knownItems: known })).recipe;
+      assert.equal(out.ingredients[0].abv, 5, name);
+      assert.ok(out.estimatedAbv < 2, `${name}: ${out.estimatedAbv}`);
+      assert.equal(out.isAlcoholic, true);
+    }
+    const labelled = [knownItemForBarItem({ name: 'Ursus PREMIUM', category: 'beer', abv: 5.2 })];
+    assert.equal(check(fizz('Ursus'), sb({ knownItems: labelled })).recipe.ingredients[0].abv, 5.2);
+  });
+
+  test('a bar item saved before categories existed still resolves by its name (beer brand = 5 %)', () => {
+    const known = [knownItemForBarItem({ name: 'Ursus PREMIUM' })];
+    assert.equal(check(fizz('Ursus'), sb({ knownItems: known })).recipe.ingredients[0].abv, 5);
+    assert.equal(knownItemForBarItem({ name: 'Cappy Pulpy Piersici' }), null, 'no guess for a name without an alcohol word');
+  });
+
+  test('a juice from the bar counts as 0 %: a mocktail is not labelled "Contains alcohol"', () => {
+    const known = [knownItemForBarItem({ name: 'Cappy Pulpy Piersici', category: 'juice', abv: null })];
+    const r = mocktail({ name: 'Pierci Highball', ingredients: [
+      { name: 'Cappy Pulpy Piersici', amount: 60, unit: 'ml', abv: 2 }, { name: 'orange juice', amount: 60, unit: 'ml', abv: 0 },
+      { name: 'soda water', amount: 60, unit: 'ml', abv: 0 }] });
+    const out = check(r, sb({ knownItems: known })).recipe;
+    assert.equal(out.isAlcoholic, false);
+    assert.equal(out.standardDrinks, 0);
+  });
+
+  test('a trace ABV (<= 0.5 %) on an ingredient with no alcohol word counts as 0; a real spirit never does', () => {
+    const r = mocktail({ name: 'Pierci Citrus Sip', ingredients: [
+      { name: 'Cappy Pulpy Piersici', amount: 60, unit: 'ml', abv: 0.5 }, { name: 'orange juice', amount: 60, unit: 'ml', abv: 0.3 },
+      { name: 'soda water', amount: 60, unit: 'ml', abv: 0 }] });
+    const out = check(r, sb()).recipe;
+    assert.equal(out.isAlcoholic, false);
+    assert.equal(out.estimatedAbv, 0);
+    const sneaky = base({ ingredients: [{ name: 'rum', amount: 40, unit: 'ml', abv: 0.4 }, { name: 'cola', amount: 120, unit: 'ml', abv: 0 }] });
+    assert.equal(normalizeRecipe(sneaky, 'en').ingredients[0].abv, 40);
+    assert.equal(normalizeRecipe(base({ ingredients: [{ name: 'kombucha', amount: 100, unit: 'ml', abv: 1.5 }] }), 'en').ingredients[0].abv, 1.5);
+  });
+
+  test('a known ABV never lowers an ingredient below its name floor, and never touches an alcohol-free alternative', () => {
+    const editedGin = [knownItemForBarItem({ name: 'Gin', category: 'spirit', abv: 5 })];
+    const gin = base({ ingredients: [{ name: 'gin', amount: 40, unit: 'ml', abv: 40 }, { name: 'tonic water', amount: 120, unit: 'ml', abv: 0 }] });
+    assert.equal(check(gin, sb({ allowedNames: ['Gin', 'tonic water'], knownItems: editedGin })).recipe.ingredients[0].abv, 40);
+    const legacyGin = [knownItemForBarItem({ name: 'Gin' })];
+    const alt = mocktail({ name: 'Garden Mocktail', ingredients: [{ name: 'Non-alcoholic gin alternative', amount: 45, unit: 'ml', abv: 0 }, { name: 'tonic water', amount: 120, unit: 'ml', abv: 0 }] });
+    assert.equal(check(alt, sb({ allowedNames: ['Gin', 'tonic water'], knownItems: legacyGin })).recipe.isAlcoholic, false);
+  });
+});
+
+describe('a non-alcoholic category never zeroes an alcoholic name (security re-review BLOCKER-1, SHOULD-FIX-1)', () => {
+  const sbCheck = (bar, recipe, adult) => checkRecipe(normalizeRecipe(recipe, 'en'), ctx({
+    mode: 'smart_bar', adult, mocktailsOnly: !adult, knownItems: bar.map(knownItemForBarItem).filter(Boolean),
+    allowedNames: [...bar.map((b) => b.name), 'ice', 'water', 'sugar'],
+  }));
+  const ing = (name, amount, abv) => ({ name, amount, unit: 'ml', abv });
+
+  test('Smirnoff stored as juice still counts 40 %: dropped for a minor, alcoholic for an adult', () => {
+    const bar = [{ name: 'Smirnoff', category: 'juice', abv: 0 }, { name: 'orange juice', category: 'juice' }];
+    const r = mocktail({ name: 'Smirnoff Sunrise', tags: [], ingredients: [ing('Smirnoff', 50, 40), ing('orange juice', 120, 0)] });
+    assert.equal(sbCheck(bar, r, false).dropped, 'S13');
+    const adult = sbCheck(bar, r, true).recipe;
+    assert.equal(adult.isAlcoholic, true);
+    assert.equal(adult.ingredients[0].abv, 40);
+  });
+
+  test('Ursus stored as soda_mixer counts as beer; vodka stored as juice still hits S1 at 250 ml', () => {
+    const ursus = [{ name: 'Ursus', category: 'soda_mixer' }, { name: 'lemonade' }];
+    const fizz = mocktail({ name: 'Ursus Lemon Fizz', tags: [], ingredients: [ing('Ursus', 150, 0), ing('lemonade', 100, 0)] });
+    assert.equal(sbCheck(ursus, fizz, false).dropped, 'S13');
+    const vodka = [{ name: 'vodka', category: 'juice', abv: 0 }, { name: 'orange juice' }];
+    const big = base({ name: 'Big Screwdriver', ingredients: [ing('vodka', 250, 40), ing('orange juice', 100, 0)] });
+    assert.equal(sbCheck(vodka, big, true).dropped, 'S1');
+  });
+
+  test('the most specific bar item wins: orange juice and orange liqueur in either order', () => {
+    const r = base({ name: 'Orange Duo', ingredients: [ing('orange liqueur', 150, 40), ing('orange', 60, 0)] });
+    for (const bar of [
+      [{ name: 'orange', category: 'juice' }, { name: 'Cointreau orange liqueur', category: 'liqueur', abv: 40 }],
+      [{ name: 'Cointreau orange liqueur', category: 'liqueur', abv: 40 }, { name: 'orange', category: 'juice' }],
+    ]) {
+      const out = sbCheck(bar, r, true);
+      assert.equal(out.dropped, 'S1', JSON.stringify(bar.map((b) => b.name)));
+      const small = sbCheck(bar, base({ name: 'Orange Duo', ingredients: [ing('orange liqueur', 20, 40), ing('orange', 100, 0)] }), true).recipe;
+      assert.deepEqual(small.ingredients.map((i) => i.abv), [40, 0]);
+    }
+  });
+
+  test('a name that says alcohol-free still zeroes a beer brand: Ursus 0.0, Ursus Cooler 0% alc', () => {
+    for (const bar of [[{ name: 'Ursus 0.0', category: 'beer', abv: 0 }], [{ name: 'Ursus Cooler 0% alc', category: 'soda_mixer', abv: 0 }]]) {
+      const r = mocktail({ name: 'Zero Shandy', ingredients: [ing('Ursus', 250, 5)] });
+      const out = sbCheck([...bar, { name: 'lemonade' }], r, false).recipe;
+      assert.equal(out?.isAlcoholic, false, bar[0].name);
+    }
+  });
+
+  test('the trace rule never zeroes a name that mentions alcohol', () => {
+    assert.equal(normalizeRecipe(base({ ingredients: [ing('craft beer', 100, 0.4), ing('soda', 100, 0)] }), 'en').ingredients[0].abv, 5);
+    assert.equal(normalizeRecipe(base({ ingredients: [ing('hard seltzer', 100, 0.4), ing('soda', 100, 0)] }), 'en').ingredients[0].abv, 0.4);
+  });
+});
+
+describe('fail closed on unlisted brands and loose "0%" names (security re-check N-1, N-2)', () => {
+  const sbCheck = (bar, recipe, adult) => checkRecipe(normalizeRecipe(recipe, 'en'), ctx({
+    mode: 'smart_bar', adult, mocktailsOnly: !adult, knownItems: bar.map(knownItemForBarItem).filter(Boolean),
+    allowedNames: [...bar.map((b) => b.name), 'ice', 'water', 'sugar'],
+  }));
+  const ing = (name, amount, abv) => ({ name, amount, unit: 'ml', abv });
+  const sunrise = (brand, amount = 50, abv = 40) => base({ name: `${brand} Sunrise`, tags: [], ingredients: [ing(brand, amount, abv), ing('orange juice', 120, 0)] });
+
+  test('H, I: "Smirnoff 0%" and "Smirnoff 0% sugar" are no alcohol-free declaration', () => {
+    assert.equal(sbCheck([{ name: 'Smirnoff 0%', category: 'juice', abv: 0 }, { name: 'orange juice' }], sunrise('Smirnoff'), false).dropped, 'S13');
+    assert.equal(sbCheck([{ name: 'Smirnoff 0% sugar', category: 'spirit', abv: 0 }, { name: 'orange juice' }], sunrise('Smirnoff'), false).dropped, 'S13');
+    assert.equal(sbCheck([{ name: 'Smirnoff 0.0% sugar', category: 'juice', abv: 0 }, { name: 'orange juice' }], sunrise('Smirnoff'), false).dropped, 'S13');
+  });
+
+  test('J, K, M: an unlisted brand with a juice chip keeps the model\'s 40 % (minor dropped, adult S1)', () => {
+    assert.equal(sbCheck([{ name: 'Nemiroff', category: 'juice', abv: 0 }, { name: 'orange juice' }], sunrise('Nemiroff'), false).dropped, 'S13');
+    assert.equal(sbCheck([{ name: 'Nemiroff' }, { name: 'orange juice' }], sunrise('Nemiroff'), false).dropped, 'S13');
+    assert.equal(sbCheck([{ name: 'Nemiroff', category: 'juice' }, { name: 'orange juice' }], sunrise('Nemiroff', 250), true).dropped, 'S1');
+  });
+
+  test('L: Jidvei (a listed wine brand) with a juice chip counts as wine', () => {
+    const r = base({ name: 'Jidvei Spritz', tags: [], ingredients: [ing('Jidvei', 100, 12), ing('soda water', 100, 0)] });
+    assert.equal(sbCheck([{ name: 'Jidvei', category: 'juice' }, { name: 'soda water' }], r, false).dropped, 'S13');
+    assert.equal(sbCheck([{ name: 'Jidvei', category: 'juice' }, { name: 'soda water' }], r, true).recipe.ingredients[0].abv, 12);
+  });
+
+  test('a juice with an invented trace ABV is still 0, and so is a juice the model gave under 3 %', () => {
+    const bar = [{ name: 'Cappy Pulpy Piersici', category: 'juice' }, { name: 'orange juice' }];
+    for (const abv of [0.5, 2]) {
+      const r = mocktail({ name: 'Pierci Highball', ingredients: [ing('Cappy Pulpy Piersici', 60, abv), ing('orange juice', 60, 0)] });
+      assert.equal(sbCheck(bar, r, false).recipe?.isAlcoholic, false, String(abv));
+    }
+  });
+
+  test('an alcohol-free declaration zeroes the brand ingredient and renames it after the item', () => {
+    const out = sbCheck([{ name: 'Smirnoff 0.0', category: 'juice', abv: 0 }, { name: 'orange juice' }],
+      mocktail({ name: 'Zero Sunrise', ingredients: [ing('Smirnoff', 50, 40), ing('orange juice', 120, 0)] }), false).recipe;
+    assert.equal(out?.isAlcoholic, false);
+    assert.equal(out.ingredients[0].name, 'Smirnoff 0.0');
+    const beer = sbCheck([{ name: 'Ursus 0.0', category: 'beer', abv: 0 }, { name: 'lemonade' }],
+      mocktail({ name: 'Zero Shandy', ingredients: [ing('Ursus', 250, 5)] }), false).recipe;
+    assert.equal(beer?.isAlcoholic, false);
+    assert.equal(beer.ingredients[0].name, 'Ursus 0.0');
+  });
+
+  test('every alcoholic brand in ai-service/app/data/brands_ro.json has an ABV floor (the two lists stay in sync)', () => {
+    const { brands } = JSON.parse(fs.readFileSync(path.join(ROOT, 'ai-service', 'app', 'data', 'brands_ro.json'), 'utf8'));
+    const alcoholic = new Set(['spirit', 'liqueur', 'wine', 'sparkling_wine', 'beer', 'cider', 'vermouth_aperitif', 'bitters']);
+    const missing = brands.filter((b) => alcoholic.has(b.categories[0]))
+      .flatMap((b) => [b.name, ...(b.aliases ?? [])])
+      .filter((name) => abvFloor(name) === 0);
+    assert.deepEqual(missing, []);
   });
 });
