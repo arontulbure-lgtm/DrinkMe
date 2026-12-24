@@ -53,19 +53,24 @@ export default function AiRecipesScreen({ navigation, route }: RootStackScreenPr
       });
     });
     streamRef.current = handle;
+    // Only the latest stream may touch state: under StrictMode the first (cancelled) stream settles while the
+    // second one is already running.
+    const isCurrent = () => streamRef.current === handle;
     try {
       const result = await handle.done;
-      if (!isMounted.current) return;
+      if (!isMounted.current || !isCurrent()) return;
       if (result.exhausted || result.count === 0) setExhausted(true);
     } catch (error) {
-      if (isMounted.current && (error as { code?: string })?.code !== 'cancelled') setErrorKey(getAiErrorKey(error));
+      if (isMounted.current && isCurrent() && (error as { code?: string })?.code !== 'cancelled') setErrorKey(getAiErrorKey(error));
     } finally {
-      if (isMounted.current) {
-        setIsLoading(false);
-        // Drop the group again if nothing arrived (error or exhausted).
-        setBatches((previous) => previous.filter((batch, i) => batch.length > 0 || i < previous.length - 1));
+      if (isCurrent()) {
+        if (isMounted.current) {
+          setIsLoading(false);
+          // Drop the group again if nothing arrived (error or exhausted).
+          setBatches((previous) => previous.filter((batch, i) => batch.length > 0 || i < previous.length - 1));
+        }
+        streamRef.current = null;
       }
-      streamRef.current = null;
     }
   }, [locale, request]);
 

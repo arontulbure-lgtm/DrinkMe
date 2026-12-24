@@ -7,22 +7,24 @@
     "deny": [
       "Read(./.env)",
       "Read(./.env*)",
+      "Read(./**/.env*)",
       "Read(./server/.env)",
       "Read(./server/.env*)",
       "Read(./server/serviceAccount.json)",
       "Read(./server/serviceAccount*.json)",
       "Read(./**/*firebase-adminsdk*.json)",
-      "Read(//D:/DrinkMeApp/*firebase-adminsdk*.json)",
-      "Read(//d/DrinkMeApp/*firebase-adminsdk*.json)",
+      "Read(//d/DrinkMeApp/**/*firebase-adminsdk*.json)",
+      "Read(//d/DrinkMeApp/**/serviceAccount*.json)",
       "Edit(./.env)",
       "Edit(./.env*)",
+      "Edit(./**/.env*)",
       "Edit(./server/.env)",
       "Edit(./server/.env*)",
       "Edit(./server/serviceAccount.json)",
       "Edit(./server/serviceAccount*.json)",
       "Edit(./**/*firebase-adminsdk*.json)",
-      "Edit(//D:/DrinkMeApp/*firebase-adminsdk*.json)",
-      "Edit(//d/DrinkMeApp/*firebase-adminsdk*.json)"
+      "Edit(//d/DrinkMeApp/**/*firebase-adminsdk*.json)",
+      "Edit(//d/DrinkMeApp/**/serviceAccount*.json)"
     ],
     "ask": [
       "Bash(npm install:*)",

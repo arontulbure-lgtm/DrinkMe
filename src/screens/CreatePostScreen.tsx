@@ -122,6 +122,9 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
   const [isAlcoholic, setIsAlcoholic] = useState(
     cachedEditDrink ? cachedEditDrink.isAlcoholic !== false : isAgeConfirmed
   );
+  // The Alcoholic default the form started with: the clean-form check compares with this, not with the current
+  // isAgeConfirmed, so a profile that arrives after mount does not make an untouched form count as dirty.
+  const [initialIsAlcoholic] = useState(isAlcoholic);
   // Optional, single choice, and always one of the categories that match the Alcoholic toggle.
   const [category, setCategory] = useState<DrinkCategory | null>(
     cachedEditDrink ? getInitialCategory(cachedEditDrink) : null
@@ -179,7 +182,7 @@ export default function CreatePostScreen({ navigation, route }: RootStackScreenP
     ? isEditFormReady && !isFormUnchanged
     : isDraftDirty(
       { photoUri: photo?.uri ?? null, drinkName, description, location, rating, isAlcoholic, category },
-      { rating: DEFAULT_RATING, isAlcoholic: isAgeConfirmed }
+      { rating: DEFAULT_RATING, isAlcoholic: initialIsAlcoholic }
     );
   // Set right before a goBack that must not ask: after a successful save, or when the post is gone.
   const skipLeaveConfirmRef = useRef(false);

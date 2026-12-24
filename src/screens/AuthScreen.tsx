@@ -106,9 +106,10 @@ function GoogleAuthButton({ onCredential, disabled }: {
 
   // Handles the result promptAsync resolves with (the same value the hook stores as `response`), once per
   // press, so a code is never exchanged twice.
+  // Never show the raw OAuth error text: one neutral, translated message.
+  const showGoogleError = () => Alert.alert(t('auth.googleErrorTitle'), t('auth.errors.google'));
+
   const handleGoogleResult = (response: AuthSession.AuthSessionResult) => {
-    // Never show the raw OAuth error text: one neutral, translated message.
-    const showGoogleError = () => Alert.alert(t('auth.googleErrorTitle'), t('auth.errors.google'));
     if (response.type === 'success') {
       // Code + PKCE: exchange the code for tokens
       const { code } = response.params;
@@ -161,7 +162,14 @@ function GoogleAuthButton({ onCredential, disabled }: {
   return (
     <TouchableOpacity
       style={[styles.socialButton, (disabled || !request || loading) && styles.socialButtonDisabled]}
-      onPress={() => { setLoading(true); promptAsync().then(handleGoogleResult); }}
+      onPress={() => {
+        setLoading(true);
+        // promptAsync can reject (e.g. the browser fails to open): reset the spinner and show the error.
+        promptAsync().then(handleGoogleResult).catch(() => {
+          setLoading(false);
+          showGoogleError();
+        });
+      }}
       disabled={disabled || !request || loading}
       accessibilityRole="button"
       accessibilityLabel={t('auth.continueWithGoogle')}

@@ -26,6 +26,9 @@ import { useLocalization } from '../context/LocalizationContext';
 import { TabScreenProps } from '../navigation/types';
 
 const TRENDING_LIMIT = 6;
+// Per-chip trending and search results count as fresh for a minute, so switching chips back and forth does not
+// spend the per-user request limit. Mutations still refresh them at once (invalidateQueries in src/lib/drinkCache.ts).
+const CHIP_QUERY_STALE_TIME_MS = 60_000;
 const SEARCH_MIN_LENGTH = 2;
 
 export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>) {
@@ -97,6 +100,7 @@ export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>)
   const { data: trendingPage } = useQuery<Page<Drink>>({
     queryKey: ['drinks.trending', activeFilter],
     enabled: !!serverUserId,
+    staleTime: CHIP_QUERY_STALE_TIME_MS,
     queryFn: () =>
       apiFetch<Page<Drink>>('/api/drinks', {
         query: { scope: 'discover', sort: 'trending', limit: TRENDING_LIMIT, ...filterQuery },
@@ -120,6 +124,7 @@ export default function ExploreScreen({ navigation }: TabScreenProps<'Explore'>)
   } = useInfiniteQuery({
     queryKey: ['drinks.search', drinkSearchTerm, activeFilter],
     enabled: !!serverUserId && isDrinkSearch,
+    staleTime: CHIP_QUERY_STALE_TIME_MS,
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       apiFetch<Page<Drink>>('/api/drinks', { query: { q: drinkSearchTerm, ...filterQuery, before: pageParam } }),

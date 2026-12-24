@@ -22,3 +22,6 @@
 *.keystore binary
 *.jks binary
 *.onnx binary
+*.p12 binary
+*.p8 binary
+*.mobileprovision binary
