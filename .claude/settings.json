@@ -24,7 +24,9 @@
       "Edit(./server/serviceAccount*.json)",
       "Edit(./**/*firebase-adminsdk*.json)",
       "Edit(//d/DrinkMeApp/**/*firebase-adminsdk*.json)",
-      "Edit(//d/DrinkMeApp/**/serviceAccount*.json)"
+      "Edit(//d/DrinkMeApp/**/serviceAccount*.json)",
+      "Read(//d/DrinkMeApp/**/.env*)",
+      "Edit(//d/DrinkMeApp/**/.env*)"
     ],
     "ask": [
       "Bash(npm install:*)",
